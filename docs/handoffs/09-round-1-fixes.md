@@ -41,6 +41,44 @@ Daily use after the pass found a third, on 2026-11-13:
    64 MiB mapping kept for its whole run, of about 97 MiB used on the idle desktop. Expected: a
    window that draws a few thousand vertices a frame to hold a few megabytes. Step 7.
 
+Four more have no step yet. Three were read on 2026-11-11 from the journal and the core dumps
+of the same days' use on Inochi, and the fourth on 2026-11-21:
+
+4. **A bridged plugin that throws on the audio thread aborts Vix Mix**
+   ([chimaeraproject-kit#219](https://github.com/thechimaeraproject/chimaeraproject-kit/issues/219)).
+   Did: hours of use with a Windows plugin bridged by yabridge on a channel. Saw: Vix Mix gone,
+   twice on 2026-11-10 (03:30 and 21:40), the journal's last words "panic in a function that
+   cannot unwind"; the core dump of the second holds the `std::system_error` ("read: Connection
+   reset by peer") the bridge threw out of `process` when its Wine host went, which unwound
+   into PipeWire's `process` callback. Expected: the plugin fails as a plugin and the mixer
+   plays on. The kit's `vst3-host` calls a plugin with no guard, so the fix is the kit's and a
+   `kit bump` here, as item 6's was; plugins out of process are the full answer
+   ([roadmap](../roadmap.md) § Named but not built).
+5. **Nothing stops a second Vix Mix**
+   ([#34](https://github.com/thechimaeraproject/vix-mix/issues/34)). Did: Vix Mix in Plasma's
+   Autostart, and started again from the launcher. Saw: two mixers for two hours on
+   2026-11-10, with one setup, the same node names and the same apps between them; closing the
+   first took the Wine host of the second's bridged plugin with it, which set off finding 4
+   that evening, and the next two starts aborted while loading that plugin. Expected: one
+   mixer, and a second start brings the first window forward.
+6. **Autostart can leave no mixer running**
+   ([#35](https://github.com/thechimaeraproject/vix-mix/issues/35)). Did: logged out and in
+   again within a few seconds (2026-11-11, 21:16). Saw: the autostart units started before the
+   compositor, Vix Mix found no display and exited 1, and nothing started it again until it
+   was started by hand. Expected: logged in, Vix Mix runs.
+7. **A JUCE plugin cuts the open-file limit of Vix Mix, and of everything it starts, to 8192**
+   ([#41](https://github.com/thechimaeraproject/vix-mix/issues/41)). Did: ran Vix Mix from
+   Autostart with a native JUCE plugin among its plugins and Windows plugins bridged by
+   yabridge, beside Ableton Live in the same Wine prefix. Saw: Vix Mix and its yabridge hosts
+   at a soft and a hard limit of 8192, where the session gives 1024 and 1048576; the prefix's
+   wineserver, started by Vix Mix's bridge, born with that hard limit; and on 2026-11-21 the
+   wineserver reaching it and crashing, which took Live and every bridged plugin in Vix Mix
+   with it. JUCE lowers both limits to 8192 as its module loads into a process whose soft
+   limit is below that, and a hard limit once lowered cannot be raised again. Expected:
+   loading a plugin leaves the limit of Vix Mix and of what it starts as the session gave it.
+   Until it is fixed, a systemd drop-in on Inochi starts Vix Mix's unit with a soft limit of
+   65536.
+
 What the user saw hold in that pass is struck through below (items 6, 8, 11 and 12). The pass
 measured nothing: the figures of items 1, 2 and 5 are still to take. Going in, the goal was the
 fifteen items below.

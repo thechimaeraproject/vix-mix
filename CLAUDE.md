@@ -153,8 +153,13 @@ started again the instant it quit takes a playing app back on the PipeWire Fedor
 where it breaks (Ubuntu 24.04's, which CI runs) the break is that PipeWire's. A third batch
 (2026-11-13) fixed what daily use found after the pass: the window's device asks wgpu for
 small memory blocks, so it holds 4 MiB of an NVIDIA card's 256 MiB CPU-visible window (BAR1)
-where it held 64 (37). Still open in round 1: issues 16 and 17, the measured figures of
-handoff 09 items 1, 2 and 5, and the by-hand check on Fedora that each fix left in its item.
+where it held 64 (37). Four findings read from that machine since have no step yet: a
+bridged plugin that throws on the audio thread aborts the mixer (the kit's issue 219),
+nothing stops a second Vix Mix (34), autostart after a quick logout and login can leave no
+mixer running (35), and a JUCE plugin cuts the open-file limit of Vix Mix and of everything
+it starts to 8192 (41). Still open in round 1: issues 16, 17, 34, 35 and 41, the kit's issue
+219, the measured figures of handoff 09 items 1, 2 and 5, and the by-hand check on Fedora
+that each fix left in its item.
 
 **The control from outside is implemented (2026-11-16):** `vixmix-control` owns how another
 program of the user's reads, changes and follows the console: one request a line

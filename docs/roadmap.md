@@ -46,8 +46,8 @@ Then wave 3: [06 — Host and integration](handoffs/06-host-and-integration.md),
 [08 — Packaging and the first real test](handoffs/08-packaging-and-first-real-test.md), shipped
 2026-11-04 (see Built); its step 4, the by-hand pass, ran on 2026-11-10 as hours of daily use
 on Fedora KDE and fills [09 — Round 1 fixes](handoffs/09-round-1-fixes.md), which holds its two
-findings beside the fifteen items the earlier lanes left open for it, and a third finding
-that daily use made after the pass.
+findings beside the fifteen items the earlier lanes left open for it, a third finding
+that daily use made after the pass, and four more read from the machine since.
 
 Round 1 is tracked as issues on the repository, one per item that is a fix and one for the pass
 itself; an issue closes when its item is struck through in handoff 09.
@@ -66,6 +66,10 @@ itself; an issue closes when its item is struck through in handoff 09.
 | [#16](https://github.com/thechimaeraproject/vix-mix/issues/16) | the first start: the plugin scan before the first frame, Monitor's device not picked | item 7 |
 | [#17](https://github.com/thechimaeraproject/vix-mix/issues/17) | a frame for the meters alone, to get under 5 % of one core | item 13 |
 | [#18](https://github.com/thechimaeraproject/vix-mix/issues/18) | the window's app id on Wayland and the launcher's activation token; fixed and closed 2026-11-11 | item 9, struck |
+| [#34](https://github.com/thechimaeraproject/vix-mix/issues/34) | found in daily use: nothing stops a second Vix Mix, and closing one of two aborted the other | the Goal's fifth finding, no step yet |
+| [#35](https://github.com/thechimaeraproject/vix-mix/issues/35) | found in daily use: autostart after a quick logout and login starts before the session has a display, and no mixer runs | the Goal's sixth finding, no step yet |
+| [kit #219](https://github.com/thechimaeraproject/chimaeraproject-kit/issues/219) | found in daily use: a plugin that throws out of `process` aborts the mixer; the kit's `vst3-host` to fix, a `kit bump` here | the Goal's fourth finding |
+| [#41](https://github.com/thechimaeraproject/vix-mix/issues/41) | found in daily use: a JUCE plugin, as its module loads, cuts the open-file limit of Vix Mix and of everything it starts to 8192, soft and hard | the Goal's seventh finding, no step yet |
 
 Beside round 1, one lane the first build did not plan, taken with the user on 2026-11-16:
 
