@@ -6,9 +6,11 @@
 ([kit-vst3.md](../kit-vst3.md)) and the mixer: the catalog the plugin browser searches and the
 scan that fills it, the instances that live on the UI thread, the rack that lends their audio
 halves to the engine's chains, the edit path from a plugin's own editor to its lent processor,
-state for `setup.ron`, and editor sessions. It follows the kit's thread table: scan, load,
-create, every controller call and every editor call on the UI thread; only a lent processor
-reaches the audio side. It owns no window: the app makes the editor's window and hands its raw
+state for `setup.ron`, and editor sessions. It follows the kit's thread table: load, create,
+every controller call and every editor call on the UI thread, and a scan that loads plugins in
+this process with them; only a lent processor reaches the audio side, and a scan that loads
+each plugin in a child process waits for them on a thread of its own, which runs no plugin
+code (§ The scan beside the window). It owns no window: the app makes the editor's window and hands its raw
 handle in. `examples/test_gain.rs` is the test plugin the integration tests load, with
 `examples/test_abort.rs`, `examples/test_hang.rs` and `examples/scan_bundle.rs` for the scan's
 child process (below).
@@ -17,7 +19,7 @@ child process (below).
 
 | The plugins crate | The others |
 |---|---|
-| where to scan, scanning (in process, or a child process per bundle, both its sides), classifying and caching (`plugins.ron`), favourites and recent | the window: the browser, its keys and its layout; the model: the extra scan directories (`Prefs::plugin_dirs`); the host and the app: which way to scan, and the program the child is (`vix-mix --scan-bundle`) |
+| where to scan, scanning (in process, or a child process per bundle, both its sides; whole, or beside the window with its progress and a stop), classifying and caching (`plugins.ron`), the failed bundles the record keeps, favourites and recent | the window: the browser, its keys and its layout; the model: the extra scan directories (`Prefs::plugin_dirs`); the host and the app: which way to scan, and the program the child is (`vix-mix --scan-bundle`) |
 | creating instances, loading and saving their state, retiring them in the kit's order, making them match a setup's inserts | the model: the `InstanceId`s and the state bytes in the setup; the host: when to sync, create and retire, and capturing state before a save |
 | the `Rack`, implementing the engine's `Lender`, and the forwarding handle it lends | the engine: when to lend, clearing chains before filling them, what each insert's `ProcessorParams` carries |
 | the edit ring from an instance's controller to its lent processor | the host: calling `Instances::tick` every UI tick |
@@ -47,14 +49,16 @@ installed later, a file locked during the scan), so `cache.forget_failures()` dr
 failed bundle from the record and the next rescan describes those again, reusing only the
 bundles that worked. Which call when, for the host (06) and the menu (05):
 
-- **At start:** `Catalog::load(dir)` and `ScanCache::load(dir)`, then
-  `catalog.rescan(dirs, host, &cache)` and `outcome.save(dir)`. A failure stays cached, so a
-  broken plugin is not loaded at every start.
-- **The menu's Rescan plugins:** the last outcome's `cache.forget_failures()`, then
-  `catalog.rescan(dirs, host, &cache)`, `outcome.save(dir)` and `Instances::retry_failed()`
-  (then `sync`), so an insert whose plugin was missing is tried again.
-- In both, the host calls `rescan_with` with the `Describe` its boot options name (the app's
-  is a child process per bundle, below); `rescan` is `rescan_with` in process.
+- **At start:** `Catalog::load(dir)` and `ScanCache::load(dir)`, then a scan against that
+  record and `outcome.save(dir)`. A failure stays cached, so a broken plugin is not loaded at
+  every start.
+- **The menu's Rescan plugins:** the last outcome's `cache.forget_failures()`, then a scan
+  against it, `outcome.save(dir)` and `Instances::retry_failed()` (then `sync`), so an insert
+  whose plugin was missing is tried again.
+- In both, the host runs a `PluginScan` (§ The scan beside the window) with the `Describe` its
+  boot options name (the app's is a child process per bundle, below), holding the instances
+  for it (`Instances::hold_for_scan`); `rescan_with` is the same scan run whole before it
+  returns, and `rescan` is `rescan_with` in process.
 - **`Catalog::scan(dirs, host)`** describes everything and starts favourites and recent empty:
   for a first run without `plugins.ron`, or a test, never for a rescan.
 
@@ -62,6 +66,48 @@ Only audio classes whose sub-categories say `Fx` are kept (`ClassInfo::is_effect
 per class id (the first bundle in path order wins), sorted by name. The result is a
 `ScanOutcome { catalog, failures, cache, described, reused }`: each failure is the bundle's
 path and the kit's message, or what its child process did (below), and each ends with the fix.
+`cache.failures()` is every bundle the record keeps as failed, in path order, as the browser
+lists it: `FailedBundle { path, name, reason }`, the name the bundle's file name and the reason
+the failure without the path it starts with.
+
+### The scan beside the window
+
+`PluginScan::start(&catalog, dirs, host, cache, &how)` runs the scan `rescan_with` would, and
+returns at once; the host polls it from the UI thread (issue
+[#16](https://github.com/thechimaeraproject/vix-mix/issues/16): the scan held the window back
+for as long as every new bundle took to describe). Inside, the scan is a walk a bundle at a
+time (`scan::Walk`: `skip_reused` takes in every bundle its record still describes up to the
+next that must be described, `describe_next` describes it), so it can be stepped, run on a
+thread and stopped.
+
+- **Where it runs.** With `InChild` no plugin code runs in this process, so the walk of the
+  folders, the modification times, each `moduleinfo.json` and the wait for each bundle's child
+  run on a thread of the scan's own (`vixmix-plugin-scan`), with a `HostContext` of its own no
+  plugin ever meets; the catalog, the record, the instances and everything else of the kit's
+  stay on the UI thread. With `InProcess` each bundle's module is loaded here, and loading is
+  the UI thread's (a module's entry point may set up what the thread that calls it keeps), so
+  that scan walks the folders at `start` and describes one bundle a `poll` on the UI thread,
+  leaving the next for the next poll so the window can name it while it loads. It is the
+  fallback for a program that cannot name itself, and the tests'. A thread that cannot be
+  started falls back to the same steps, with a warning.
+- **What crosses.** `progress()` is a `ScanProgress { done, total, describing }` (the bundles
+  gone over, the bundles found, the file name of the one being described): the thread writes
+  it to a slot, latest wins, before and after each bundle it describes. `poll()` hands out the
+  `ScanOutcome` once it has ended, through a channel of one; `wait()` blocks for it (a test, a
+  tool). A thread that panicked hands out an outcome with one failure that says to rescan, and
+  the catalog it was given.
+- **Stopping.** `stop()` sets a flag the thread reads between bundles, between directories of
+  the walk and every 5 ms while it waits for a child, which it then kills with its process group
+  (`ScanCommand::describe` takes the flag); dropping the scan does the same and joins the
+  thread. A stopped scan hands out what it described, with the record kept for every bundle it
+  did not reach (the one it was describing included), so a quit during a first start's scan
+  loses nothing it learned.
+
+`Instances::hold_for_scan(true)` while a scan runs: an insert `sync` cannot make passes audio
+through as always, but is not reported, and `is_waiting(instance)` says so (the host's slot
+message names the scan); `hold_for_scan(false)` lets every one held so be tried again at the
+next sync and reported then if it still fails, so "missing" is said once, when the scan has
+ended without it.
 
 ### Loading a bundle in a child process
 
@@ -110,10 +156,9 @@ one at a time:
   again.
 
 Known limits. Loading a plugin into a channel stays in process (the v1 decision), so a plugin
-that crashes when it is instantiated still takes Vix Mix down. The scan still runs on the UI
-thread before the window's first frame (issue
-[#16](https://github.com/thechimaeraproject/vix-mix/issues/16)), now a process start slower
-for each bundle without a `moduleinfo.json`. On Unix the child's own process group is not the
+that crashes when it is instantiated still takes Vix Mix down. Each bundle without a
+`moduleinfo.json` costs a process start, now beside the window rather than before it
+(§ The scan beside the window). On Unix the child's own process group is not the
 terminal's foreground group: Ctrl+C in a terminal stops Vix Mix but not a child loading a
 plugin, which runs on until its plugin has loaded (one that never finishes stays until it is
 killed by hand); and a terminal set to `stty tostop` stops a child whose plugin writes to it,
@@ -167,7 +212,8 @@ once however many instances it makes).
   instance that is not live (with its stored state), and reaps. An insert whose plugin cannot
   be made is reported **once**, as a notice whose message ends with the fix, and its insert
   passes audio through (the rack lends nothing for it, `Ok(None)`); it is tried again only after
-  `retry_failed()`, which the host calls after a rescan. The failures kept are only those of
+  `retry_failed()`, which the host calls after a rescan. While `hold_for_scan(true)` it is not
+  reported yet (§ The scan beside the window). The failures kept are only those of
   inserts the last sync named. This is Vix's missing-plugin rule.
 - `take_notices()` returns what went wrong that no return value carried: inserts `sync` could
   not make, states that did not load, edits dropped. At most the newest 32 are kept.
@@ -303,7 +349,14 @@ home, and dropped on the thread that reaps, not the one that lent it; an instanc
 retires the old entry and each comes home to its own serial; an edit reaches the lent processor
 in its next block, whether sent while home or while lent; controller events become instance
 events and edits go to the ring; a plugin the catalog lacks is refused with the fix and nothing
-is racked; a missing plugin is reported once until a retry and lends nothing. The child's
+is racked; a missing plugin is reported once until a retry and lends nothing; one missing
+while a scan runs is held, said only once the hold ends, and then once
+(`a_plugin_missing_while_a_scan_runs_is_said_only_once_it_has_ended_without_it`). The scan in
+steps (`running.rs`): an in-process scan describes a bundle a poll and names the next, ends
+with both failures listed by name without their path, the favourites carried, and hands its
+outcome out once (`an_in_process_scan_describes_a_bundle_a_poll_and_says_which`); one stopped
+keeps what it described and the old record of the bundles it did not reach
+(`a_stopped_scan_keeps_what_it_described_and_the_old_record_of_the_rest`). The child's
 answer (`child.rs`): it is one line and reads back whatever its text holds (quotes, newlines,
 a CRLF); noise around the marked line, lookalikes of the mark and a 3 MiB line of noise do not
 disturb it, whole or in pieces of 4096, 7 or 1 bytes; the newest answer wins, a CRLF is
@@ -338,7 +391,15 @@ loading is stopped at a 2-second timeout, the scan goes on to the test plugin, a
 failure is kept. A bundle with a `moduleinfo.json` needs no child (described with a command
 that cannot start), while one that must be loaded is a failure naming the command, not kept,
 and found by the next scan with a child that runs. The child answers on one marked line among
-its noise and exits 0.
+its noise and exits 0. Beside the window, with the app's one-minute timeout: `PluginScan`
+returns within a second, its progress goes in order to `{ done: 1, total: 2, describing: "B
+Hang.vst3" }`, and `stop` returns within 2 seconds with the test plugin described and the hang
+left for the next scan; on Linux the hang's child runs before the stop and no process with its
+bundle in the command line is left after it
+(`a_scan_beside_the_window_says_which_bundle_and_a_stop_kills_its_child_at_once`). Run to its
+end with the aborting plugin among the others, it gives the same catalog, failures and record
+as the scan in place, the failure listed as "B Abort.vst3" with why and the fix
+(`a_scan_beside_the_window_ends_with_what_the_scan_in_place_finds`).
 
 What is not tested here: an editor in a real window (the test plugin has none; lane 05 opens
 one), a plugin whose buses change, and the engine's own chains, which lane 02 builds; the lent

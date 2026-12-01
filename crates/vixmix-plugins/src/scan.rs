@@ -9,8 +9,9 @@
 //! process that loads it down, so [`Describe::InChild`] loads each bundle in a child process
 //! of its own (`crate::child`), and a crash there is that bundle's failure like any other.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::UNIX_EPOCH;
 
 use chimaeraproject_fs::FsError;
@@ -166,11 +167,12 @@ impl Catalog {
         self.rescan_with(dirs, host, cache, &Describe::InProcess)
     }
 
-    /// [`rescan`](Catalog::rescan), describing each bundle as `how` says. With
-    /// [`Describe::InChild`] a bundle the child could not describe (it crashed, ended without
-    /// an answer or took longer than the command's timeout) is a failure kept like any other;
-    /// one whose child could not be started at all is reported and not kept, so the next scan
-    /// tries it again.
+    /// [`rescan`](Catalog::rescan), describing each bundle as `how` says, to its end before it
+    /// returns. With [`Describe::InChild`] a bundle the child could not describe (it crashed,
+    /// ended without an answer or took longer than the command's timeout) is a failure kept
+    /// like any other; one whose child could not be started at all is reported and not kept,
+    /// so the next scan tries it again. [`PluginScan`](crate::PluginScan) runs the same scan
+    /// beside the window.
     pub fn rescan_with(
         &self,
         dirs: &[PathBuf],
@@ -178,53 +180,206 @@ impl Catalog {
         cache: &ScanCache,
         how: &Describe,
     ) -> ScanOutcome {
-        let mut outcome = ScanOutcome::default();
-        for path in find_bundles(dirs) {
+        let never = AtomicBool::new(false);
+        let mut walk = Walk::new(dirs, cache.clone(), &never);
+        while walk.skip_reused().is_some() {
+            // Nothing stops this scan, so every bundle is described.
+            let _ = walk.describe_next(host, how, &never);
+        }
+        walk.finish(self.favorites.clone(), self.recent.clone())
+    }
+}
+
+/// How far a scan has gone: what the window shows while it runs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ScanProgress {
+    /// Bundles gone over, reused or described.
+    pub done: usize,
+    /// Bundles the scan found; 0 while it is still walking the folders.
+    pub total: usize,
+    /// The file name of the bundle being described now (`Pro-Q 3.vst3`), the one numbered
+    /// `done + 1`; `None` between bundles and while the record of the last scan is reused.
+    pub describing: Option<String>,
+}
+
+/// A bundle the last scan could not describe, as the plugin browser lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FailedBundle {
+    pub path: PathBuf,
+    /// Its file name (`Old Tape Echo.vst3`).
+    pub name: String,
+    /// Why, ending with what to do (the path it starts with in the log left out).
+    pub reason: String,
+}
+
+impl ScanCache {
+    /// Every bundle the record keeps as failed, in path order: kept until it changes or the
+    /// menu's Rescan plugins tries it again.
+    pub fn failures(&self) -> Vec<FailedBundle> {
+        self.bundles
+            .iter()
+            .filter_map(|bundle| {
+                let failure = bundle.failure.as_ref()?;
+                let prefix = format!("{}: ", bundle.path.display());
+                Some(FailedBundle {
+                    path: bundle.path.clone(),
+                    name: bundle
+                        .path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| bundle.path.display().to_string()),
+                    reason: failure.strip_prefix(&prefix).unwrap_or(failure).to_string(),
+                })
+            })
+            .collect()
+    }
+}
+
+/// A describe that did not happen: the scan was asked to stop while a bundle's child ran.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Stopped;
+
+/// Why a bundle was not described.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum NotDescribed {
+    /// A failure whose cause is not the bundle (its child could not be run at all): reported,
+    /// and not kept.
+    Failed(String),
+    Stopped,
+}
+
+/// One scan, a bundle at a time, so it can be run in steps (on the UI thread, one bundle a
+/// poll) or on a thread of its own, and stopped between bundles or while a child runs.
+pub(crate) struct Walk {
+    bundles: Vec<PathBuf>,
+    /// The bundle to look at next.
+    next: usize,
+    /// The bundle at `next`, which must be described, with its modification time.
+    pending: Option<Option<(u64, u32)>>,
+    old: ScanCache,
+    outcome: ScanOutcome,
+}
+
+impl Walk {
+    /// Every bundle under `dirs`, to be gone over against `old`, the last scan's record.
+    pub(crate) fn new(dirs: &[PathBuf], old: ScanCache, stop: &AtomicBool) -> Walk {
+        Walk {
+            bundles: find_bundles(dirs, stop),
+            next: 0,
+            pending: None,
+            old,
+            outcome: ScanOutcome::default(),
+        }
+    }
+
+    /// Takes in each bundle from the next on whose record still describes it (and reports
+    /// each path that cannot be cached), up to the first that must be described: that one,
+    /// left for [`describe_next`](Walk::describe_next), or `None` when the walk is through.
+    pub(crate) fn skip_reused(&mut self) -> Option<&Path> {
+        while self.pending.is_none() && self.next < self.bundles.len() {
+            let path = &self.bundles[self.next];
             // Everything cached is written to plugins.ron as text: a path that is not UTF-8
             // cannot be, so it is reported and never cached.
             if path.to_str().is_none() {
-                outcome.failures.push(format!(
+                self.outcome.failures.push(format!(
                     "{}: its path is not valid UTF-8, so it cannot be cached; rename the bundle or the folder it is in, then rescan",
                     path.display()
                 ));
+                self.next += 1;
                 continue;
             }
-            let modified = modified(&path);
-            let unchanged = cache
-                .get(&path)
+            let modified = modified(path);
+            let unchanged = self
+                .old
+                .get(path)
                 .filter(|cached| modified.is_some() && cached.modified == modified);
-            let bundle = match unchanged {
+            match unchanged {
                 Some(cached) => {
-                    outcome.reused += 1;
-                    cached.clone()
+                    let bundle = cached.clone();
+                    self.outcome.reused += 1;
+                    self.keep(bundle);
+                    self.next += 1;
                 }
-                None => {
-                    outcome.described += 1;
-                    match describe(&path, host, how) {
-                        Ok(description) => {
-                            for warning in &description.warnings {
-                                log::warn!("{}: {warning}", path.display());
-                            }
-                            CachedBundle {
-                                path,
-                                modified,
-                                entries: description.entries,
-                                failure: description.failure,
-                            }
-                        }
-                        // The cause is not the bundle's: said, never kept.
-                        Err(failure) => {
-                            outcome.failures.push(failure);
-                            continue;
-                        }
-                    }
+                None => self.pending = Some(modified),
+            }
+        }
+        self.pending.map(|_| self.bundles[self.next].as_path())
+    }
+
+    /// Describes the bundle [`skip_reused`](Walk::skip_reused) left, as `how` says. Stopped
+    /// while its child ran, it records nothing and stays the next.
+    pub(crate) fn describe_next(
+        &mut self,
+        host: &HostContext,
+        how: &Describe,
+        stop: &AtomicBool,
+    ) -> Result<(), Stopped> {
+        let Some(modified) = self.pending else {
+            return Ok(());
+        };
+        let path = self.bundles[self.next].clone();
+        let described = describe(&path, host, how, stop);
+        if described == Err(NotDescribed::Stopped) {
+            return Err(Stopped);
+        }
+        self.pending = None;
+        self.next += 1;
+        self.outcome.described += 1;
+        match described {
+            Ok(description) => {
+                for warning in &description.warnings {
+                    log::warn!("{}: {warning}", path.display());
                 }
-            };
-            outcome.failures.extend(bundle.failure.iter().cloned());
-            outcome.cache.bundles.push(bundle);
+                self.keep(CachedBundle {
+                    path,
+                    modified,
+                    entries: description.entries,
+                    failure: description.failure,
+                });
+            }
+            // The cause is not the bundle's: said, never kept.
+            Err(NotDescribed::Failed(failure)) => self.outcome.failures.push(failure),
+            Err(NotDescribed::Stopped) => {}
+        }
+        Ok(())
+    }
+
+    fn keep(&mut self, bundle: CachedBundle) {
+        self.outcome.failures.extend(bundle.failure.iter().cloned());
+        self.outcome.cache.bundles.push(bundle);
+    }
+
+    /// How far the walk is: the bundle [`skip_reused`](Walk::skip_reused) left is the one
+    /// being described.
+    pub(crate) fn progress(&self) -> ScanProgress {
+        ScanProgress {
+            done: self.next,
+            total: self.bundles.len(),
+            describing: self.pending.map(|_| {
+                let path = &self.bundles[self.next];
+                path.file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.display().to_string())
+            }),
+        }
+    }
+
+    /// The outcome, with `favorites` and `recent` as its catalog's. A walk stopped before its
+    /// end keeps the last scan's record of each bundle it did not reach, so the next scan
+    /// checks those as it would have; what it described is kept.
+    pub(crate) fn finish(
+        mut self,
+        favorites: BTreeSet<String>,
+        recent: Vec<String>,
+    ) -> ScanOutcome {
+        for path in &self.bundles[self.next..] {
+            if let Some(cached) = self.old.get(path) {
+                self.outcome.cache.bundles.push(cached.clone());
+            }
         }
         let mut seen = HashSet::new();
-        let mut plugins: Vec<PluginEntry> = outcome
+        let mut plugins: Vec<PluginEntry> = self
+            .outcome
             .cache
             .bundles
             .iter()
@@ -233,18 +388,22 @@ impl Catalog {
             .cloned()
             .collect();
         plugins.sort_by_key(|p| p.name.to_lowercase());
-        outcome.catalog = Catalog {
+        self.outcome.catalog = Catalog {
             plugins,
-            favorites: self.favorites.clone(),
-            recent: self.recent.clone(),
+            favorites,
+            recent,
         };
-        outcome
+        self.outcome
     }
 }
 
-/// Describes one bundle as `how` says. `Err` is a failure whose cause is not the bundle (its
-/// child could not be run at all): reported, and not kept.
-fn describe(path: &Path, host: &HostContext, how: &Describe) -> Result<Description, String> {
+/// Describes one bundle as `how` says. A child that is running when `stop` is set is stopped.
+fn describe(
+    path: &Path,
+    host: &HostContext,
+    how: &Describe,
+    stop: &AtomicBool,
+) -> Result<Description, NotDescribed> {
     match how {
         Describe::InProcess => Ok(describe_here(path, host, &ScanOptions::default())),
         Describe::InChild(command) => {
@@ -257,7 +416,7 @@ fn describe(path: &Path, host: &HostContext, how: &Describe) -> Result<Descripti
             };
             match scan_bundle(path, host, &without_loading) {
                 Ok(bundle) => Ok(Description::of(bundle)),
-                Err(_) => command.describe(path),
+                Err(_) => command.describe(path, stop),
             }
         }
     }
@@ -317,8 +476,12 @@ fn is_bundle_name(path: &Path) -> bool {
 /// Every `.vst3` under `dirs`, as the kit's `scan` walks them: a directory named in `dirs`
 /// that is itself a bundle counts, ordinary subdirectories are descended into, a bundle never
 /// is, each directory's entries in name order. A bundle reached twice is listed once.
-fn find_bundles(dirs: &[PathBuf]) -> Vec<PathBuf> {
-    fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
+/// A walk asked to stop ends at the next directory.
+fn find_bundles(dirs: &[PathBuf], stop: &AtomicBool) -> Vec<PathBuf> {
+    fn collect(dir: &Path, out: &mut Vec<PathBuf>, stop: &AtomicBool) {
+        if stop.load(Ordering::Relaxed) {
+            return;
+        }
         let Ok(entries) = std::fs::read_dir(dir) else {
             return;
         };
@@ -328,7 +491,7 @@ fn find_bundles(dirs: &[PathBuf]) -> Vec<PathBuf> {
             if is_bundle_name(&path) {
                 out.push(path);
             } else if path.is_dir() {
-                collect(&path, out);
+                collect(&path, out, stop);
             }
         }
     }
@@ -337,7 +500,7 @@ fn find_bundles(dirs: &[PathBuf]) -> Vec<PathBuf> {
         if is_bundle_name(dir) {
             found.push(dir.clone());
         } else {
-            collect(dir, &mut found);
+            collect(dir, &mut found, stop);
         }
     }
     let mut seen = HashSet::new();
@@ -378,7 +541,10 @@ mod tests {
             std::fs::create_dir_all(dir).unwrap();
         }
         std::fs::write(root.join("notes.txt"), "not a plugin").unwrap();
-        let found = find_bundles(&[root.clone(), root.join("sub"), b.clone()]);
+        let found = find_bundles(
+            &[root.clone(), root.join("sub"), b.clone()],
+            &AtomicBool::new(false),
+        );
         assert_eq!(found, [b, c], "never inside a bundle, never twice");
         let _ = std::fs::remove_dir_all(&root);
     }
