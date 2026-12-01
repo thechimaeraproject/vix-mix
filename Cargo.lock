@@ -483,8 +483,8 @@ dependencies = [
 
 [[package]]
 name = "chimaeraproject-audio-io"
-version = "0.24.0"
-source = "git+https://github.com/thechimaeraproject/chimaeraproject-kit?tag=kit-v0.24.0#77dc01254a226099e3b6f527e316618767200889"
+version = "0.27.0"
+source = "git+https://github.com/thechimaeraproject/chimaeraproject-kit?tag=kit-v0.27.0#df66f5c81b9c742c7e9c0dd8bb9db1da008c3c2f"
 dependencies = [
  "chimaeraproject-audio-processor",
  "rtrb",
@@ -493,8 +493,8 @@ dependencies = [
 
 [[package]]
 name = "chimaeraproject-audio-processor"
-version = "0.24.0"
-source = "git+https://github.com/thechimaeraproject/chimaeraproject-kit?tag=kit-v0.24.0#77dc01254a226099e3b6f527e316618767200889"
+version = "0.27.0"
+source = "git+https://github.com/thechimaeraproject/chimaeraproject-kit?tag=kit-v0.27.0#df66f5c81b9c742c7e9c0dd8bb9db1da008c3c2f"
 dependencies = [
  "chimaeraproject-param",
  "thiserror 2.0.21",
@@ -502,32 +502,32 @@ dependencies = [
 
 [[package]]
 name = "chimaeraproject-egui-audio"
-version = "0.24.0"
-source = "git+https://github.com/thechimaeraproject/chimaeraproject-kit?tag=kit-v0.24.0#77dc01254a226099e3b6f527e316618767200889"
+version = "0.27.0"
+source = "git+https://github.com/thechimaeraproject/chimaeraproject-kit?tag=kit-v0.27.0#df66f5c81b9c742c7e9c0dd8bb9db1da008c3c2f"
 dependencies = [
  "egui",
 ]
 
 [[package]]
 name = "chimaeraproject-fs"
-version = "0.24.0"
-source = "git+https://github.com/thechimaeraproject/chimaeraproject-kit?tag=kit-v0.24.0#77dc01254a226099e3b6f527e316618767200889"
+version = "0.27.0"
+source = "git+https://github.com/thechimaeraproject/chimaeraproject-kit?tag=kit-v0.27.0#df66f5c81b9c742c7e9c0dd8bb9db1da008c3c2f"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "chimaeraproject-param"
-version = "0.24.0"
-source = "git+https://github.com/thechimaeraproject/chimaeraproject-kit?tag=kit-v0.24.0#77dc01254a226099e3b6f527e316618767200889"
+version = "0.27.0"
+source = "git+https://github.com/thechimaeraproject/chimaeraproject-kit?tag=kit-v0.27.0#df66f5c81b9c742c7e9c0dd8bb9db1da008c3c2f"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "chimaeraproject-vst3-host"
-version = "0.24.0"
-source = "git+https://github.com/thechimaeraproject/chimaeraproject-kit?tag=kit-v0.24.0#77dc01254a226099e3b6f527e316618767200889"
+version = "0.27.0"
+source = "git+https://github.com/thechimaeraproject/chimaeraproject-kit?tag=kit-v0.27.0#df66f5c81b9c742c7e9c0dd8bb9db1da008c3c2f"
 dependencies = [
  "chimaeraproject-audio-processor",
  "chimaeraproject-param",
