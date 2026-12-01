@@ -6,8 +6,10 @@
 //! [`vixmix_engine::Lender`]), the edit path from a plugin's own editor to its lent processor
 //! ([`EditSender`]), state capture for `setup.ron`, and [`EditorSession`]s.
 //!
-//! The thread rule is the kit's: scanning, loading, creating, every controller call and every
-//! editor call happen on the UI thread; only the lent processor reaches the audio thread, and
+//! The thread rule is the kit's: loading, creating, every controller call and every editor
+//! call happen on the UI thread, and so does a scan that loads plugins in this process; a
+//! [`PluginScan`] that loads each in a child process waits for them on a thread of its own,
+//! which runs no plugin code; only the lent processor reaches the audio thread, and
 //! it comes home (inactive) through its handle's `Drop` on the thread that prepares chains.
 //! A retired instance is dropped on the UI thread, processor before controller.
 //!
@@ -19,6 +21,7 @@ mod editor;
 mod edits;
 mod instances;
 mod rack;
+mod running;
 mod scan;
 
 pub use catalog::{Catalog, FILE_NAME, Filter, PluginEntry, PluginKind, RECENT_LIMIT};
@@ -27,4 +30,5 @@ pub use editor::EditorSession;
 pub use edits::{EDIT_RING, EditSender};
 pub use instances::{InstanceEvent, Instances, PluginError};
 pub use rack::Rack;
-pub use scan::{Describe, ScanCache, ScanOutcome, search_dirs};
+pub use running::PluginScan;
+pub use scan::{Describe, FailedBundle, ScanCache, ScanOutcome, ScanProgress, search_dirs};

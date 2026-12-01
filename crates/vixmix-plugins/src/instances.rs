@@ -84,6 +84,11 @@ pub struct Instances {
     /// Inserts already reported as not makeable, by instance and plugin id, until
     /// [`Instances::retry_failed`]; only inserts the last sync named are kept.
     failed: BTreeSet<(InstanceId, String)>,
+    /// A scan that may still find a plugin is running ([`Instances::hold_for_scan`]).
+    holding: bool,
+    /// The failed inserts not reported because a scan was running: tried again, and
+    /// reported if they still fail, once it ends.
+    waiting: BTreeSet<(InstanceId, String)>,
     notices: Vec<String>,
 }
 
@@ -97,6 +102,8 @@ impl Instances {
             live: Vec::new(),
             retired: Vec::new(),
             failed: BTreeSet::new(),
+            holding: false,
+            waiting: BTreeSet::new(),
             notices: Vec::new(),
         }
     }
@@ -198,6 +205,8 @@ impl Instances {
         }
         self.failed
             .retain(|(instance, plugin_id)| names(*instance, plugin_id));
+        self.waiting
+            .retain(|(instance, plugin_id)| names(*instance, plugin_id));
         for insert in &wanted {
             let key = (insert.instance, insert.plugin.id.clone());
             if self.is_live(insert.instance) || self.failed.contains(&key) {
@@ -209,8 +218,13 @@ impl Instances {
                 catalog,
                 insert.state.as_deref(),
             ) {
-                self.failed.insert(key);
-                self.notice(error.to_string());
+                self.failed.insert(key.clone());
+                if self.holding {
+                    log::info!("{error} (a plugin scan is running; tried again once it ends)");
+                    self.waiting.insert(key);
+                } else {
+                    self.notice(error.to_string());
+                }
             }
         }
         self.reap();
@@ -220,6 +234,25 @@ impl Instances {
     /// it again if it still fails: call it after a rescan.
     pub fn retry_failed(&mut self) {
         self.failed.clear();
+        self.waiting.clear();
+    }
+
+    /// While `holding`, a plugin scan that may still find a plugin is running: an insert
+    /// [`sync`](Instances::sync) cannot make passes audio through as it would, but is not
+    /// reported, since the scan may find its plugin. Once the hold ends, every insert held so
+    /// is tried again at the next sync and reported then if it still fails: "missing" is said
+    /// once, when the scan has ended without it.
+    pub fn hold_for_scan(&mut self, holding: bool) {
+        self.holding = holding;
+        if !holding {
+            let waiting = std::mem::take(&mut self.waiting);
+            self.failed.retain(|key| !waiting.contains(key));
+        }
+    }
+
+    /// Whether `instance` could not be made while a scan was running, and waits for its end.
+    pub fn is_waiting(&self, instance: InstanceId) -> bool {
+        self.waiting.iter().any(|(i, _)| *i == instance)
     }
 
     /// What went wrong since the last call that no return value carried, each line ending
@@ -489,6 +522,28 @@ mod tests {
         instances.sync(&inserts, &catalog);
         assert_eq!(instances.take_notices().len(), 2);
         assert_eq!(rack.generation(), 0, "nothing was racked");
+    }
+
+    #[test]
+    fn a_plugin_missing_while_a_scan_runs_is_said_only_once_it_has_ended_without_it() {
+        let rack = Rack::new();
+        let mut instances = Instances::new(HostContext::new("vix-mix"), Arc::clone(&rack));
+        let inserts = [missing(1, "Gone")];
+        let catalog = Catalog::default();
+        instances.hold_for_scan(true);
+        instances.sync(&inserts, &catalog);
+        instances.sync(&inserts, &catalog);
+        assert!(instances.take_notices().is_empty(), "the scan may find it");
+        assert!(instances.is_waiting(InstanceId(1)));
+        assert!(!instances.is_live(InstanceId(1)), "it passes audio through");
+        instances.hold_for_scan(false);
+        assert!(!instances.is_waiting(InstanceId(1)));
+        instances.sync(&inserts, &catalog);
+        let notices = instances.take_notices();
+        assert_eq!(notices.len(), 1, "{notices:?}");
+        assert!(notices[0].contains("Gone"));
+        instances.sync(&inserts, &catalog);
+        assert!(instances.take_notices().is_empty(), "said once");
     }
 
     #[test]

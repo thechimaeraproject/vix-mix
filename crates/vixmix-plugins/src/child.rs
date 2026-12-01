@@ -9,18 +9,20 @@
 //! the terminal or the journal. The parent drains stdout on a thread of its own, keeping the
 //! newest marked line and at most [`MAX_ANSWER`] bytes of it, waits at most the command's
 //! timeout and kills the child past it. A crash, an end without an answer or the timeout is
-//! that bundle's failure; one child runs at a time.
+//! that bundle's failure; one child runs at a time. A scan asked to stop kills the child it
+//! waits for at its next look.
 
 use std::ffi::OsString;
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use chimaeraproject_vst3_host::{HostContext, ScanOptions};
 
-use crate::scan::{Description, describe_here};
+use crate::scan::{Description, NotDescribed, describe_here};
 
 /// What starts the line of a child's stdout that carries its answer: the rest of the line is
 /// the bundle's description in RON.
@@ -78,9 +80,14 @@ impl ScanCommand {
 
     /// Runs the child for `bundle` and waits for it, at most the timeout. `Ok` is the bundle's
     /// description, a failure included (the child's own, or that it crashed, ended without an
-    /// answer or was stopped); `Err` is a failure that is not the bundle's: the child could not
-    /// be started or watched.
-    pub(crate) fn describe(&self, bundle: &Path) -> Result<Description, String> {
+    /// answer or was stopped); `Err` is a failure that is not the bundle's (the child could not
+    /// be started or watched), or that `halt` was set while it ran: then the child is killed at
+    /// once, its helpers with it, and nothing waits for the rest of its output.
+    pub(crate) fn describe(
+        &self,
+        bundle: &Path,
+        halt: &AtomicBool,
+    ) -> Result<Description, NotDescribed> {
         let mut command = Command::new(&self.program);
         command
             .args(&self.args)
@@ -102,7 +109,9 @@ impl ScanCommand {
                 self.program.display()
             )
         };
-        let mut child = command.spawn().map_err(not_run)?;
+        let mut child = command
+            .spawn()
+            .map_err(|error| NotDescribed::Failed(not_run(error)))?;
         let slot = Arc::new(Mutex::new(None));
         let reader = match child.stdout.take() {
             Some(stdout) => {
@@ -117,7 +126,7 @@ impl ScanCommand {
             Ok(reader) => reader,
             Err(error) => {
                 stop(&mut child);
-                return Err(not_run(error));
+                return Err(NotDescribed::Failed(not_run(error)));
             }
         };
 
@@ -129,11 +138,16 @@ impl ScanCommand {
                 Ok(None) => {}
                 Err(error) => {
                     stop(&mut child);
-                    return Err(format!(
+                    return Err(NotDescribed::Failed(format!(
                         "{}: the scan lost track of the process loading it ({error}), so it was not scanned this time; {RESCAN}",
                         bundle.display()
-                    ));
+                    )));
                 }
+            }
+            if halt.load(Ordering::Relaxed) {
+                stop(&mut child);
+                // The reader ends with the pipe, which the killed group no longer holds.
+                return Err(NotDescribed::Stopped);
             }
             let now = Instant::now();
             if answered.is_none() && lock(&slot).is_some() {
