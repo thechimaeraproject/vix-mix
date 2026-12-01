@@ -28,7 +28,7 @@ close. Its tests also take `vixmix-plugins`, because their
 |---|---|
 | `main.rs` | the command line, the real host's lock taken first (`guard`), the event loop (X11 on Linux), or the capture, or the plugin scan's child (`--scan-bundle`), or the control socket's command (`ctl`); how the real host scans (`plugin_scan`) |
 | `guard.rs` | one mixer a session: the lock the real host's process holds (`claim_or_exit`, `claim_at`, `Guard`), where it is (`lock_path`), what it says of its holder, and a second start asking the first forward over its control socket |
-| `app.rs` | the winit `ApplicationHandler`: the host and its polls, the window, the editor windows, one frame (or, hidden, one tick without a frame) at a time, the loop's own events (`Asked`: close, or a control request waiting), what the window's events say of whether it can be seen, egui's viewport facts, the window's least size |
+| `app.rs` | the winit `ApplicationHandler`: the host and its polls, the window, the editor windows, one frame (or, hidden, one tick without a frame) at a time, egui's pass or a frame of the meters alone and what drops the kept pass (`Running::changed`), the loop's own events (`Asked`: close, or a control request waiting), what the window's events say of whether it can be seen, egui's viewport facts, the window's least size |
 | `pacing.rs` | when the next frame comes (`Pacer`, `pacing::plan`): the 60 Hz grid, input under the same cap, a refused frame's slot, the hidden window's ticks, the host's own polls between frames, the poll after a change from outside (`serve_soon`) |
 | `control.rs` | the control socket in the window (`Control`): which profile's socket is opened and where it listens (`Control::socket`, for the lock), the requests served against the host, a `raise` handed back to the window, the window's one poll of the host (`control::poll`), which tells the socket's followers |
 | `ctl.rs` | `vix-mix ctl`: which mixer to ask, one request and its answer, `watch` until stopped, `-` as a relay of standard input and output, the exit codes |
@@ -36,7 +36,8 @@ close. Its tests also take `vixmix-plugins`, because their
 | `ui.rs` | what a frame draws and senses: the header and its display, the banner, the console, the open popover, the toast line |
 | `console.rs` | the console row filling the window (`Geometry`): where each strip goes, the mixes pinned at the right, the channels' sideways scroll and what scrolls it (the wheel, the bar, a channel added, the focus, an insert dragged to an edge), the rects a popover hangs from and a drag lands in (what shows of them), the insert drag resolved after the last strip |
 | `strip.rs` | a channel strip and a mix strip: rows (the well's and the faders' from the strip's height), header, the scale's marks and style (drawn by the kit), readouts, mute, link and ear, the add-channel column, the text helpers |
-| `fader.rs` | a fader: which send or level a column is and the command each move sends, the jump to a press away from its line, the steps, the focus ring, and the kit's meter fader in the theme's sizes and colours |
+| `fader.rs` | a fader: which send or level a column is and the command each move sends, the jump to a press away from its line, the steps, the focus ring, and the kit's meter fader in the theme's sizes and colours, painted between the markers of the frame of the meters alone and recorded as painted (`Painted`), and painted again by the kit's painter (`fader::paint`) |
+| `meters_frame.rs` | the frame of the meters alone: the last pass kept (`Kept`), tessellated a run at a time with each fader a run of its own, found between its markers and checked against a paint of it again; when a frame may be one of the meters alone (`Kept::holds`), and the faders painted again in their place (`Kept::meters`) |
 | `well.rs` | the FX well: MON and MST, the slots with their square, gear and bin, the mark of a slot playing as a pass-through, the slot keys, "+ Add plugin", the scrolling list |
 | `drag.rs` | an insert dragged within or between strips: where it lands, the drop line and outline, the ghost, the command a drop sends |
 | `popover.rs` | the popovers: the source panel, the output panel, the add-channel menu, the menu and the preferences; where a popover goes |
@@ -52,9 +53,9 @@ close. Its tests also take `vixmix-plugins`, because their
 | `meters.rs` | the model's taper as the kit's `Taper`, a linear peak read on it, the console's bars (the kit's `PeakHold`) by channel and mix, the hold's timings |
 | `icons.rs` | prototype v5's SVG icons, read once and followed with egui's painter, stroked or filled |
 | `theme.rs` | the look as constants: colours, gradient, sizes (`size`, `pop`), fonts and their sizes |
-| `gpu.rs` | the surface, the device the window and the capture both ask for (`device_descriptor`), and the one paint path: `upload` (egui's textures) and `encode` (egui's frame into a target) |
+| `gpu.rs` | the surface, the device the window and the capture both ask for (`device_descriptor`), and the one paint path: `upload` (egui's textures) and `encode` (a tessellated frame into a target); `Gpu::render` draws the primitives it is handed |
 | `capture.rs` | `--dump-png`: one frame offscreen, read back, written as a PNG |
-| `test_support.rs` | tests only: the headless `Harness`, the `Recorder` host (which can open editors and answer `tick_editors`), and `FakeWindows`, editor windows with no event loop |
+| `test_support.rs` | tests only: the headless `Harness` (and `Harness::quiet_frame`, a frame's input and egui's output, for the frame of the meters alone), the `Recorder` host (which can open editors and answer `tick_editors`), and `FakeWindows`, editor windows with no event loop |
 | `acceptance.rs` | tests only: every gesture the handoff lists, with the command it sends |
 | `assets/fonts/` | IBM Plex Sans Condensed (400, 500, 600) and IBM Plex Mono (400, 500), with `OFL.txt`, the SIL Open Font License they come under |
 
@@ -279,7 +280,9 @@ runs `ui::draw`, which reads the host and the shell and returns the frame's `Int
 their own (`Shell::open_editors`, each refusal to the toast line); open editors follow their
 insert (a new title when it moved or its strip was renamed, closed when it left the setup); the
 window's least size follows the content. egui runs one pass a frame, so a gesture is sensed
-once and its command sent once.
+once and its command sent once. That is a **pass**; while nothing but the meters changes, the
+frames after one are **of the meters alone**, with no egui pass ([Two ways to draw a
+frame](#two-ways-to-draw-a-frame)).
 
 **egui's viewport facts** (where the window is, its monitor, its title, whether it is
 minimised, maximised or focused) are asked of the desktop when one of the window's events may
@@ -458,8 +461,9 @@ mixer a session).
 
 The rest is for checks, not users: `--fake` runs against `FakeHost` and never takes the lock; `--quit-after-frames N` (N ≥ 1)
 closes the window once N frames have reached the screen and exits 0, logging how long they
-took and the rate ("drew 1200 frames in 19.99 s after the first (60.0 a second)"), which is
-the headless proof that the window works and paces at 60 Hz; `--dump-png <file>` draws one
+took, the rate and how many were frames of the meters alone ("drew 1200 frames in 19.99 s
+after the first (60.0 a second), 1137 of them of the meters alone"), which is the headless
+proof that the window works and paces at 60 Hz; `--dump-png <file>` draws one
 frame of `FakeHost`'s console offscreen and exits 0 without opening a window ([The
 capture](#the-capture)). `--dump-png` with `--quit-after-frames` is refused, as is anything
 else, with exit 2 and what to write instead.
@@ -597,6 +601,56 @@ beside a fader at unity, as the prototype's `dbToPos(amp2db(a))`. Each bar (the 
 `PeakHold`) keeps its peak: a louder frame takes it at once; otherwise it holds 900 ms, then
 falls 0.006 a frame, never below the level. The window keeps the `Meters` between frames on
 its own clock.
+
+### Two ways to draw a frame
+
+`meters_frame.rs`. The meters move sixty times a second and, most of the time, nothing else
+does; egui's pass over the whole console is most of a frame's own work. So there are two ways
+to draw one, and the second is taken only when it can be shown to draw what the first would.
+
+- **A pass**: egui runs `ui::draw` over the whole window, as [A frame](#a-frame) says. Its
+  output is kept (`meters_frame::Kept::from_pass`): tessellated a run at a time, each fader
+  a run of its own and the console between them in runs of their own, so the window draws
+  exactly the triangles egui's whole tessellation would, in the same order with the same
+  clips, only in more meshes. Each fader is found in egui's output between two markers its
+  painting is wrapped in (`meters_frame::mark`: a `Shape::Noop` whose clip rect has no area,
+  so the tessellator skips it and the look gate's capture is unchanged), and recorded as it
+  was painted (`fader::Painted`: its column, side, size, position, mute and whether it was
+  hot). Each is then painted again from that record and the same bars by the kit's own
+  painter (`fader::paint`, the kit's `paint_meter_fader`, which its `meter_fader` paints
+  with), on a context of its own, and must come out exactly the shapes egui output for it.
+- **A frame of the meters alone** (`Kept::meters`): each fader whose bars (level and peak
+  line, left and right) moved since it was last drawn is painted again in the same way with
+  the window's `Meters`, tessellated, and its primitives put in the place of its old ones;
+  the rest of the kept tessellation is drawn as it is. Whatever egui painted after a fader (a
+  popover, the browser, a menu, a toast, a dragged insert, a tooltip) stays after it, so the
+  meters stay under it. Everything the `Meters` feed is a fader's bars: the levels and the
+  peak-hold lines with their hold and fall. The header's DSP bar is the host's stats, not the
+  meters.
+
+**The rule** (`Kept::holds`, and `Running::changed` in `app.rs`). A frame is of the meters
+alone only when all of these hold; anything else is a pass:
+
+- the last pass found every fader between its markers, in the order painted, and each
+  painted again was exactly its own shapes (else the record is not the paint: a kit or egui
+  that paints differently makes every frame a pass, never a stale one);
+- egui asked for no repaint after it (`repaint_delay` is never: no tooltip coming, no
+  animation, no text cursor blinking, no toast on the line, no insert being dragged),
+  and it was not one of the window's first two passes, over which egui lays out its panels;
+- the frame's input holds no event and no file hovered or dropped, and the same screen,
+  scale, focus, theme and viewport facts as the pass's (only its time moved);
+- the host's `stats()` are the numbers the header drew (the rate, the quantum, the DSP load
+  and its peak, the xruns: they move with no event, the load four times a second);
+- and since the pass the window has dropped nothing it kept: it does that when a poll of the
+  host reported anything (the setup, the apps, the devices, the backend's state, the
+  problems, a toast, a removal, a rescan, an editor closed), whenever control requests were
+  served, when a window event reached egui, when the window was shown, hidden, moved or
+  resized or its scale changed, and when the pass's gestures asked anything (`Intent`s, which
+  change the setup, the popover, the toasts or the editors).
+
+The pacing does not change: a frame of the meters alone comes when a pass would, takes its
+slot, counts towards `--quit-after-frames` when it reaches the screen, and asks for no repaint,
+as the pass it follows did not. A hidden window draws neither.
 
 ## Gestures
 
@@ -828,7 +882,9 @@ screenshot is a 2× capture), paints it through `gpu::upload` and `gpu::encode` 
 `Rgba8Unorm` texture on any adapter (`WGPU_BACKEND` is honoured), reads it back, and writes an
 8-bit RGBA PNG: 1800 × 976 for the example console. It needs a GPU adapter and no window or
 display. `FakeHost` is seeded, so the same adapter draws the same PNG every run; with the
-gestures built it still draws the look gate's PNG byte for byte, because nothing is pressed.
+gestures built it still draws the look gate's PNG byte for byte, because nothing is pressed,
+and with the faders' markers for the frame of the meters alone too (checked 2026-11-30 on the
+RTX 3090), because the tessellator skips them.
 `docs/design/prototype/egui-look-gate.png` is its output, beside the prototype's
 `screenshot.png`:
 
@@ -1096,6 +1152,25 @@ gesture sent, and what is in view is what the last frame painted whole inside it
   goes on towards a window and stops at "no event loop", exit 1).
 - `meters.rs`: a level reads on the fader's taper; a peak holds 900 ms then falls 0.006 a
   frame to the level; the console's meters follow the host's frame by position.
+- `meters_frame.rs`, on the `Harness`'s quiet frames (`Harness::quiet_frame`), each frame of
+  the meters alone checked against a pass at the same state, primitive by primitive, clip
+  rect and mesh exactly, through silence, levels across the travel, unity, clipping past the
+  top, peaks held then falling, and half clipping, half silent:
+  `a_frame_of_the_meters_alone_draws_what_a_pass_draws` (the example console, its fourteen
+  faders found, nothing over a meter), `at_two_pixels_a_point_too`,
+  `a_hot_fader_and_a_muted_one_draw_as_a_pass_draws_them` (the pointer over Master's fader,
+  Music's muted Master send), `meters_stay_under_a_popover_over_them` (the plugin browser
+  open over the strips beside Game, which lies over a meter, and the menu),
+  `meters_stay_under_an_insert_dragged_over_them` (an insert held over Master's fader);
+  `a_pass_tessellated_a_run_at_a_time_draws_the_triangles_egui_draws_whole` (every triangle
+  in egui's order with its clip and texture, and the markers drawing nothing);
+  `a_frame_with_input_or_new_numbers_is_a_pass` (an event, a new size, scale, focus or theme,
+  a file hovered, any of the header's numbers, egui asking for a repaint, the first passes,
+  a pass forgotten; only the time moving keeps it);
+  `a_toast_or_an_open_search_field_asks_egui_for_repaints_so_every_frame_is_a_pass`;
+  `a_fader_whose_record_is_not_its_paint_makes_every_frame_a_pass` (a record that differs
+  from the paint, a marker lost, a fader more than painted; a lost marker draws the shapes
+  whole, as egui would).
 - `ui.rs`, headless frames of `ui::draw` that press nothing and ask nothing: the header names
   the app and shows the display, the DSP bar filled to the load with the peak's tick past the
   fill; the display says kHz without a needless decimal; headless frames of the display alone
@@ -1153,11 +1228,22 @@ gesture sent, and what is in view is what the last frame painted whole inside it
   presented at 60 Hz costs 2.1 % of one core by itself. Tried and not kept: tessellating each
   icon's strokes once and reusing the mesh, moved into place or kept where it is drawn; side
   by side with the strokes tessellated every frame the frame's phases did not move (strokes
-  this thin tessellate about as fast as a mesh is copied), so the icons stay as they are. A
-  frame for the meters alone when nothing else changed, skipping egui's pass and keeping the
-  rest of the console's tessellation, is the cut that would bring the per-core figure under
-  5 %; it is left to a later round (handoff 09). Minimised, 0.00 %: no frame, the host served
-  four times a second.
+  this thin tessellate about as fast as a mesh is copied), so the icons stay as they are.
+  Those figures predate the frame for the meters alone ([Two ways to draw a
+  frame](#two-ways-to-draw-a-frame)); with it, the Windows figure is still to be taken. Minimised,
+  0.00 %: no frame, the host served four times a second.
+- **CPU with the frame for the meters alone**, on Inochi (Fedora KDE, the window on XWayland,
+  an RTX 3090 on Vulkan presenting FIFO, a Ryzen 9 9900X with 24 logical cores), 2026-11-30,
+  release builds of the commit before and of the change, run in turn three times each:
+  `vix-mix --fake --quit-after-frames 1500` (a 1440 × 646 window, 60.0 frames a second in
+  every run), the process's CPU time from 4 s to 24 s, summed over its threads from
+  `/proc/<pid>/task/*/schedstat` (the clock ticks in `/proc/<pid>/stat` agree to within
+  0.06), with `XDG_RUNTIME_DIR` set to a short directory of its own so the control socket
+  opens without a toast. Of one core: 3.41, 3.65 and 3.44 % before; 1.93, 1.84 and 1.99 %
+  after, 1479 of the 1500 frames of the meters alone in each (the rest the first passes and
+  the passes after `FakeHost`'s DSP load moved, about once a second; the real host's moves
+  four times a second, about four passes a second more). The target, under 5 % of one core
+  in a release build, is met on Fedora before and after; the change halves it.
 - Minimised and restored (`ShowWindowAsync` from PowerShell, with the window's handle taken
   before it was minimised): no frame while minimised, drawing again at once when restored.
 - `cargo run -p vix-mix -- --quit-after-frames 3` runs on the real host and exits 0.

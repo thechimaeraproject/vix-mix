@@ -64,6 +64,8 @@ pub struct WellRects {
 pub struct Layout {
     pub anchors: Vec<(Anchor, Rect)>,
     pub wells: Vec<WellRects>,
+    /// Every fader as it was painted, in the order painted.
+    pub faders: Vec<fader::Painted>,
 }
 
 impl Layout {

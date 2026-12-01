@@ -12,12 +12,13 @@
 //! long after the last frame (the window draws nothing while the mixer is idle or the daemon
 //! is gone), so each shows for its whole time from when it came.
 
-use vixmix_host::{BackendState, Host, HostEvent, ScanProgress};
+use vixmix_host::{BackendState, Host, HostEvent, ScanProgress, StatsFrame};
 use vixmix_model::{ChannelKind, Command, InstanceId, Setup};
 
 use crate::autostart::Login;
 use crate::console::{Anchor, Gestures};
 use crate::editors::{EditorWindows, MAX_EDITORS, Opener};
+use crate::fader::Painted;
 use crate::meters::Meters;
 use crate::popover::{Popover, SourcePanel};
 use crate::theme::pop;
@@ -72,6 +73,10 @@ pub struct Shell {
     pub login: Login,
     /// How far the plugin scan that runs is, as the host last said; `None` once it ended.
     pub scan: Option<ScanProgress>,
+    /// The header's numbers as the last frame drew them.
+    pub stats: StatsFrame,
+    /// Every fader as the last frame painted it, in the order painted.
+    pub painted: Vec<Painted>,
 }
 
 impl Default for Shell {
@@ -89,6 +94,8 @@ impl Default for Shell {
             console: egui::Rect::NOTHING,
             login: Login::Absent,
             scan: None,
+            stats: StatsFrame::default(),
+            painted: Vec::new(),
         }
     }
 }

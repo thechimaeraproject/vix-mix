@@ -260,6 +260,31 @@ here.
    machine's plugins, and whether the wait for the scan reads as a hang; and a Rescan plugins
    with the yabridge plugins, the window answering throughout, the Failed entry naming Saturation
    Knob if it still aborts.
+12. **A frame for the meters alone**
+    ([#17](https://github.com/thechimaeraproject/vix-mix/issues/17), item 13): the window in
+    `app/` ([reference/app.md](../reference/app.md) § Two ways to draw a frame). While nothing
+    but the meters changes, a frame paints the faders again over the last pass's tessellation
+    and skips egui's pass, and draws exactly what the pass would. Built 2026-11-30:
+    `app/src/meters_frame.rs`. Each pass is kept, tessellated a run at a time with each fader a
+    run of its own; the faders are found in egui's output between markers their painting is
+    wrapped in, recorded as painted, and painted again by the kit's own `paint_meter_fader`,
+    which must give each one's shapes exactly or every frame is a pass. A frame is of the
+    meters alone only after a pass egui asked no repaint of, with no input but the time, the
+    host's stats as the header drew them, and nothing else since (a poll with news, a control
+    request, a window event, a gesture, the window shown, hidden or resized). Tests run both
+    paths over the same states (levels across the travel, clipping, peaks falling, a hot and a
+    muted fader, two pixels a point, the browser and a dragged insert over a meter) and compare
+    their tessellations exactly, and pin each thing that forces a pass. `--dump-png` is byte
+    for byte the look gate's reference. Measured that day on Inochi, release builds, `--fake` at 60 frames a
+    second, as [reference/app.md](../reference/app.md) § Verification measures it: 3.4 to
+    3.7 % of one core before, 1.8 to 2.0 % after, 1479 of 1500 frames of the meters alone.
+    Still to do by
+    hand: on Windows, the same figure, as [reference/app.md](../reference/app.md)
+    § Verification takes it (`--fake --quit-after-frames 1500` from a release build; the
+    process's CPU time from 4 s to 24 s over 20 s, from PowerShell's `Get-Process`), which the
+    log line's count of frames of the meters alone should show at nearly all of them; and on
+    Fedora, the window running as the mixer: a fader dragged, a popover opened and a toast
+    shown over moving meters, each drawn at once and left as it should be when it ends.
 
 ## Open going in
 
@@ -439,18 +464,23 @@ here.
     the by-hand pass steps 1 and 2 point at install-on-fedora.md for the install and start Vix
     Mix from the launcher rather than repeating the `dnf` list and
     `cargo run --release -p vix-mix`, so every later pass proves the install too.
-13. **A frame for the meters alone.**
-    ([#17](https://github.com/thechimaeraproject/vix-mix/issues/17)) Where: `app/src/app.rs`
-    and `app/src/ui.rs`; [reference/app.md](../reference/app.md) § Verification (the CPU
-    bullet) and [handoff 05](05-app.md)'s CPU deviation. The main session ruled handoff 05's
-    "60 fps under 5 % CPU" per machine, met at 0.16 to 0.46 % on the 24-core Windows machine;
-    of one core the window takes 3.8 to 6.3 % in a release build and 5.5 to 11 % in a debug one
-    at 60 frames a second. Build: when nothing but the meters changed since the last frame,
-    draw the meters over the console's last tessellation and skip egui's pass (about 0.6 ms of
-    the debug build's 1.1 ms frame), a second drawing path that must know everything that can
-    change. Check: the per-core figure, measured as the reference measures it, under 5 % in a
-    release build on Windows and on Fedora, and `--dump-png` still byte for byte the look
-    gate's.
+13. ~~**A frame for the meters alone.**~~ **Fixed 2026-11-30 on Fedora**
+    ([#17](https://github.com/thechimaeraproject/vix-mix/issues/17)): step 12. While nothing
+    but the meters changes, a frame paints the faders again over the last pass's tessellation
+    and skips egui's pass; tests compare both paths' tessellations exactly over the same
+    states, and `--dump-png` is byte for byte the look gate's. Of one core on Inochi in a
+    release build, 3.4 to 3.7 % before and 1.8 to 2.0 % after, so under 5 % on Fedora; the
+    Windows figure is still to be taken by hand (step 12 says how). Was: where,
+    `app/src/app.rs` and `app/src/ui.rs`; [reference/app.md](../reference/app.md)
+    § Verification (the CPU bullet) and [handoff 05](05-app.md)'s CPU deviation. The main
+    session ruled handoff 05's "60 fps under 5 % CPU" per machine, met at 0.16 to 0.46 % on
+    the 24-core Windows machine; of one core the window takes 3.8 to 6.3 % in a release build
+    and 5.5 to 11 % in a debug one at 60 frames a second. Build: when nothing but the meters
+    changed since the last frame, draw the meters over the console's last tessellation and
+    skip egui's pass (about 0.6 ms of the debug build's 1.1 ms frame), a second drawing path
+    that must know everything that can change. Check: the per-core figure, measured as the
+    reference measures it, under 5 % in a release build on Windows and on Fedora, and
+    `--dump-png` still byte for byte the look gate's.
 14. ~~**Change request 10.**~~ **Fixed 2026-11-10**
     ([#11](https://github.com/thechimaeraproject/vix-mix/issues/11)): `Host::resize_editor`
     is on both hosts and the editor windows call it when a window says it took a new size
