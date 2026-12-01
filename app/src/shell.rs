@@ -10,10 +10,9 @@
 //! **The clock.** One clock, the window's, in seconds: the frame reads it from egui's input
 //! ([`Shell::now`]), and the host's messages are stamped with it as they arrive, which may be
 //! long after the last frame (the window draws nothing while the mixer is idle or the daemon
-//! is gone, and a rescan holds the window's thread while it describes new bundles), so each
-//! shows for its whole time from when it came.
+//! is gone), so each shows for its whole time from when it came.
 
-use vixmix_host::{BackendState, Host, HostEvent};
+use vixmix_host::{BackendState, Host, HostEvent, ScanProgress};
 use vixmix_model::{ChannelKind, Command, InstanceId, Setup};
 
 use crate::autostart::Login;
@@ -71,6 +70,8 @@ pub struct Shell {
     /// What Preferences shows for starting at login: the switch over the autostart entry,
     /// a note saying why there is none, or nothing.
     pub login: Login,
+    /// How far the plugin scan that runs is, as the host last said; `None` once it ended.
+    pub scan: Option<ScanProgress>,
 }
 
 impl Default for Shell {
@@ -87,6 +88,7 @@ impl Default for Shell {
             least: egui::Vec2::ZERO,
             console: egui::Rect::NOTHING,
             login: Login::Absent,
+            scan: None,
         }
     }
 }
@@ -106,8 +108,9 @@ fn removing(cmd: &Command, setup: &Setup) -> Vec<InstanceId> {
 impl Shell {
     /// What one poll of the host reported, in order: the backend's state, a message for the
     /// toast line (it says what to do), a removal shown with its Undo for
-    /// [`UNDO_TOAST`](vixmix_host::UNDO_TOAST), a finished rescan (an open browser lists what
-    /// it found), an editor the host closed itself. The rest (the setup,
+    /// [`UNDO_TOAST`](vixmix_host::UNDO_TOAST), how far a plugin scan is (the browser's
+    /// footer, or the header while the browser is shut, says so), a scan's end (an open browser
+    /// lists what it found), an editor the host closed itself. The rest (the setup,
     /// the apps, the devices, the inserts playing as pass-throughs) the next frame reads
     /// from the host. `now` is when the poll answered, on the window's clock: each message
     /// shows for its time from then, however long ago the last frame was.
@@ -124,7 +127,9 @@ impl Shell {
                     self.toasts
                         .show(message, Some(undo), now, pop::TOAST_WITH_ACTION_S);
                 }
+                HostEvent::PluginScan(progress) => self.scan = Some(progress),
                 HostEvent::PluginsRescanned => {
+                    self.scan = None;
                     // An open browser lists what the rescan found.
                     if let Some(Popover::Browser(browser)) = &mut self.popover {
                         browser.forget();

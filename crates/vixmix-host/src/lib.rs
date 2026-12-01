@@ -20,13 +20,15 @@ mod real;
 mod undo;
 
 pub use audio::AudioBackend;
-pub use fake::FakeHost;
+pub use fake::{FAKE_BUNDLE_MS, FAKE_SCAN, FakeHost};
 pub use host::{
     AppPresence, BackendState, ChannelLevels, Host, HostError, HostEvent, MeterFrame, StatsFrame,
     Stereo, UNDO_TOAST,
 };
-pub use real::{BootOptions, RealHost, answer_scan};
+pub use real::{BootOptions, RealHost, SCAN_PROGRESS_EVERY, answer_scan};
 /// An insert playing as a pass-through, and why: what [`Host::problems`] lists.
 pub use vixmix_engine::InsertProblem;
 /// How [`BootOptions::plugin_scan`] describes a bundle: in process, or through a child command.
 pub use vixmix_plugins::{Describe, ScanCommand};
+/// What [`HostEvent::PluginScan`] and [`Host::failed_plugins`] carry.
+pub use vixmix_plugins::{FailedBundle, ScanProgress};

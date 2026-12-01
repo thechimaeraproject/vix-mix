@@ -122,6 +122,11 @@ pub mod size {
     /// tick would sit within a point of the bar's start. Its own, so tuning the meters' peak
     /// hold does not move it.
     pub const DSP_PEAK_SHOWN_ABOVE: f32 = 0.02;
+    /// A running plugin scan's line at the header's right: its gap from the display, its
+    /// inset from the edge, and the least room it is drawn in (with less, it is left out).
+    pub const SCAN_LINE_GAP: f32 = 16.0;
+    pub const SCAN_LINE_PAD: f32 = 6.0;
+    pub const SCAN_LINE_MIN: f32 = 90.0;
 
     /// The console's padding and the gap between strips (the black between them).
     pub const CONSOLE_PAD: f32 = 2.0;

@@ -58,7 +58,7 @@ pub struct Recorder {
     /// Events to report at the next poll, after `FakeHost`'s own.
     pub news: Vec<HostEvent>,
     /// Answer no poll while set: what the host has to report waits for the first poll after,
-    /// as a host busy on the window's thread (a rescan describing new bundles) answers late.
+    /// as a host busy on the window's thread answers late.
     pub busy: bool,
     /// A catalog in place of `FakeHost`'s: what a rescan found.
     pub catalog: Option<Catalog>,
@@ -183,6 +183,9 @@ impl Host for Recorder {
     fn rescan_plugins(&mut self) {
         self.calls.push(Call::Rescan);
         self.inner.rescan_plugins();
+    }
+    fn failed_plugins(&self) -> &[vixmix_host::FailedBundle] {
+        self.inner.failed_plugins()
     }
     fn next_poll(&self) -> Option<Duration> {
         self.inner.next_poll()

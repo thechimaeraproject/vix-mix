@@ -2359,3 +2359,103 @@ fn an_insert_dragged_to_the_views_edge_scrolls_the_channels() {
     let sent = h.pass(vec![press(false)]);
     assert!(sent.is_empty(), "{sent:?}");
 }
+
+/// Every text the last frame drew that says how far a plugin scan is, and where.
+fn scan_lines(h: &Harness) -> Vec<(String, egui::Rect)> {
+    h.texts
+        .iter()
+        .filter(|(t, _, _)| t.starts_with("Scanning plugins"))
+        .map(|(t, r, _)| (t.clone(), *r))
+        .collect()
+}
+
+#[test]
+fn a_rescan_says_how_far_it_is_in_the_header_or_the_open_browser_and_lists_what_failed() {
+    use crate::browser::{FAILED_NOTE, scan_words};
+    use vixmix_host::{FAKE_BUNDLE_MS, FAKE_SCAN};
+
+    let mut h = Harness::new();
+    assert!(scan_lines(&h).is_empty(), "nothing while no scan runs");
+    let menu = Pos2::new(
+        size::HEADER_PAD_X + size::MENU_BUTTON[0] / 2.0,
+        size::HEADER / 2.0,
+    );
+    let _ = h.click(menu);
+    h.idle(2);
+    let _ = h.click(h.text("Rescan plugins"));
+    h.idle(1);
+    // The browser is shut: a quiet line at the header's right, the bundle and the count.
+    let progress = h.shell.scan.clone().expect("the host said how far it is");
+    let lines = scan_lines(&h);
+    let [(line, at)] = lines.as_slice() else {
+        panic!("one line: {:?}", h.drawn());
+    };
+    assert_eq!(*line, scan_words(&progress));
+    assert!(
+        line.contains(&format!(" of {} \u{b7} ", FAKE_SCAN.len())),
+        "{line}"
+    );
+    assert!(at.bottom() <= size::HEADER, "in the header: {at:?}");
+    assert!(at.left() > h.screen.center().x, "at its right: {at:?}");
+    assert!(h.shell.popover.is_none(), "nothing in the way");
+
+    // The next bundle, told as the host tells it.
+    h.host.inner.advance(FAKE_BUNDLE_MS + 20.0);
+    h.idle(1);
+    let next = h.shell.scan.clone().expect("still scanning");
+    assert!(next.done > progress.done, "{progress:?} then {next:?}");
+
+    // With the browser open, its footer says it, and the header does not.
+    let _ = open_browser(&mut h);
+    let browser = browser_area(&h);
+    let lines = scan_lines(&h);
+    let [(line, at)] = lines.as_slice() else {
+        panic!("one line: {:?}", h.drawn());
+    };
+    assert_eq!(*line, scan_words(h.shell.scan.as_ref().unwrap()));
+    assert!(
+        browser.contains(at.center()) && at.top() > browser.bottom() - pop::BROWSER_FOOT,
+        "in the browser's footer: {at:?} in {browser:?}"
+    );
+
+    // To its end: the line goes, and the browser lists the bundle that failed.
+    for _ in 0..FAKE_SCAN.len() {
+        h.host.inner.advance(FAKE_BUNDLE_MS + 20.0);
+        h.idle(1);
+    }
+    assert!(h.shell.scan.is_none());
+    assert!(scan_lines(&h).is_empty(), "{:?}", h.drawn());
+    let _ = h.click(h.text("Failed"));
+    h.idle(1);
+    assert!(h.find(FAILED_NOTE).is_some(), "{:?}", h.drawn());
+    let row = h.text("Old Tape Echo.vst3");
+    let reason = &h.host.failed_plugins()[0].reason;
+    assert!(
+        h.texts.iter().any(|(t, _, _)| t == reason),
+        "its reason beside it: {:?}",
+        h.drawn()
+    );
+    // Nothing in it can be added: a press sends nothing and the browser stays.
+    let sent = h.click(row);
+    assert!(sent.is_empty(), "{sent:?}");
+    assert!(matches!(h.shell.popover, Some(Popover::Browser(_))));
+    // Nor is it ever in a search.
+    let _ = h.click(h.text("Search 42 plugins by name, maker or type"));
+    let _ = h.type_text("Old Tape");
+    h.idle(1);
+    assert!(h.find("Old Tape Echo.vst3").is_none(), "{:?}", h.drawn());
+}
+
+#[test]
+fn an_empty_list_says_the_scan_is_still_looking() {
+    use crate::browser::STILL_SCANNING;
+
+    let mut h = Harness::new();
+    let _ = open_browser(&mut h);
+    let _ = h.type_text("zzz");
+    h.idle(1);
+    assert!(h.find(STILL_SCANNING).is_none(), "no scan, no such word");
+    h.host.rescan_plugins();
+    h.idle(1);
+    assert!(h.find(STILL_SCANNING).is_some(), "{:?}", h.drawn());
+}

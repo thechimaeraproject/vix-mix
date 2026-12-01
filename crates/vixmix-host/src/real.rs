@@ -15,8 +15,8 @@ use vixmix_model::{
     apply, persist, snapshot,
 };
 use vixmix_plugins::{
-    Catalog, Describe, EditorSession, InstanceEvent, Instances, Rack, ScanCache, ScanOutcome,
-    search_dirs,
+    Catalog, Describe, EditorSession, FailedBundle, InstanceEvent, Instances, PluginScan, Rack,
+    ScanCache, ScanOutcome, ScanProgress, search_dirs,
 };
 
 use crate::apps::{presence, remember};
@@ -39,6 +39,10 @@ const MAX_KEPT: usize = 64;
 
 /// How many scan failures a toast names before it counts the rest.
 const FAILURES_NAMED: usize = 2;
+
+/// How often, at most, the window is told how far a plugin scan is
+/// ([`HostEvent::PluginScan`]), and how often it polls while one runs.
+pub const SCAN_PROGRESS_EVERY: Duration = Duration::from_millis(100);
 
 /// The name Vix Mix gives itself to plugins (`IHostApplication::getName`), in this process and
 /// in a scan's child.
@@ -77,6 +81,17 @@ struct Kept {
     until: Instant,
 }
 
+/// A plugin scan running beside the window.
+struct Scanning {
+    scan: PluginScan,
+    /// It is the menu's Rescan plugins (failures forgotten, described again), not a start's.
+    rescan: bool,
+    /// Rescan plugins was asked while a start's scan ran: it runs once this one ends.
+    again: bool,
+    /// What the window was last told, and when.
+    told: Option<(ScanProgress, Instant)>,
+}
+
 /// The real thing; see the module documentation.
 pub struct RealHost {
     dir: PathBuf,
@@ -88,6 +103,10 @@ pub struct RealHost {
     plugin_scan: Describe,
     catalog: Catalog,
     cache: ScanCache,
+    /// The plugin scan running now, if any.
+    scanning: Option<Scanning>,
+    /// The bundles the last scan's record keeps as failed: the browser lists them.
+    failed_plugins: Vec<FailedBundle>,
     engine: Arc<Engine>,
     rack: Arc<Rack>,
     instances: Instances,
@@ -106,8 +125,11 @@ pub struct RealHost {
 }
 
 impl RealHost {
-    /// Loads the setup and the plugin cache, rescans the plugins, creates the instances,
-    /// prepares the engine and starts the backend with the setup's graph.
+    /// Loads the setup and the plugin catalog as the last scan left it, starts a scan beside
+    /// the window, creates the instances from that catalog, prepares the engine and starts the
+    /// backend with the setup's graph. It does not wait for the scan: a setup whose plugins are
+    /// in the catalog sounds from the first cycle, and one whose plugin the scan then finds
+    /// starts playing when it ends ([`HostEvent::PluginsRescanned`]).
     pub fn boot(options: BootOptions) -> Result<RealHost, HostError> {
         let dir = match options.config_dir {
             Some(dir) => dir,
@@ -129,6 +151,7 @@ impl RealHost {
             events.push(HostEvent::Toast(problem.to_string()));
         }
         let cache = ScanCache::load(&dir);
+        let failed_plugins = cache.failures();
 
         let engine = Arc::new(Engine::new(EngineConfig::new(48_000, MAX_QUANTUM, 2)));
         let rack = Rack::new();
@@ -143,6 +166,8 @@ impl RealHost {
             plugin_scan: options.plugin_scan,
             catalog,
             cache,
+            scanning: None,
+            failed_plugins,
             engine,
             rack,
             instances,
@@ -157,7 +182,7 @@ impl RealHost {
             events,
             load: LoadWindow::default(),
         };
-        host.scan(false);
+        host.start_scan(false);
         host.sync_instances();
         host.prepare();
         // The engine has its graph before the first tick can ask for one.
@@ -224,16 +249,74 @@ impl RealHost {
         }
     }
 
-    /// Describes every new or changed bundle (and, after `forget_failures`, every one that
-    /// failed), and keeps the outcome in `plugins.ron` when it learned anything.
-    fn scan(&mut self, forget_failures: bool) {
-        if forget_failures {
-            self.cache.forget_failures();
+    /// Whether a plugin scan is running.
+    pub fn scanning(&self) -> bool {
+        self.scanning.is_some()
+    }
+
+    /// Waits for the plugin scan that runs (and one asked for while it ran) to end, and takes
+    /// in what it found as a poll would; what it reports waits for the next poll. For a test
+    /// or a tool that wants the scan done before it goes on; the window never waits.
+    pub fn finish_plugin_scan(&mut self) {
+        while let Some(mut scanning) = self.scanning.take() {
+            let outcome = scanning.scan.wait().unwrap_or_default();
+            self.scanned(outcome, scanning.rescan, scanning.again);
         }
-        let dirs = self.scan_dirs();
-        let outcome = self
-            .catalog
-            .rescan_with(&dirs, &self.vst3, &self.cache, &self.plugin_scan);
+    }
+
+    /// Starts a scan beside the window of every new or changed bundle (and, after
+    /// `forget_failures`, every one that failed). Until it ends, an insert whose plugin cannot
+    /// be made waits for it rather than being called missing.
+    fn start_scan(&mut self, forget_failures: bool) {
+        let mut cache = self.cache.clone();
+        if forget_failures {
+            cache.forget_failures();
+        }
+        let scan = PluginScan::start(
+            &self.catalog,
+            self.scan_dirs(),
+            &self.vst3,
+            cache,
+            &self.plugin_scan,
+        );
+        self.instances.hold_for_scan(true);
+        self.scanning = Some(Scanning {
+            scan,
+            rescan: forget_failures,
+            again: false,
+            told: None,
+        });
+    }
+
+    /// The running scan looked at: its end taken in, or the window told how far it is, at
+    /// most every [`SCAN_PROGRESS_EVERY`] and only once it describes a bundle (a scan that
+    /// reuses its whole record says nothing until it ends).
+    fn poll_scan(&mut self, now: Instant) {
+        let Some(scanning) = &mut self.scanning else {
+            return;
+        };
+        if let Some(outcome) = scanning.scan.poll() {
+            let (rescan, again) = (scanning.rescan, scanning.again);
+            self.scanning = None;
+            self.scanned(outcome, rescan, again);
+            return;
+        }
+        let progress = scanning.scan.progress();
+        let due = match &scanning.told {
+            None => progress.describing.is_some(),
+            Some((told, at)) => *told != progress && now.duration_since(*at) >= SCAN_PROGRESS_EVERY,
+        };
+        if due {
+            scanning.told = Some((progress.clone(), now));
+            self.events.push(HostEvent::PluginScan(progress));
+        }
+    }
+
+    /// A scan's end: the catalog and the record are the new ones (kept in `plugins.ron` when
+    /// it learned anything), its failures said, every insert whose plugin was not found tried
+    /// again (and now called missing if it still is), the engine prepared, and
+    /// [`HostEvent::PluginsRescanned`]. A rescan asked for while it ran starts now.
+    fn scanned(&mut self, mut outcome: ScanOutcome, rescan: bool, again: bool) {
         log::info!(
             "plugins: {} found, {} bundles described, {} unchanged, {} failed",
             outcome.catalog.plugins.len(),
@@ -244,11 +327,26 @@ impl RealHost {
         if let Some(toast) = failures(&outcome.failures) {
             self.events.push(HostEvent::Toast(toast));
         }
-        if forget_failures || outcome.described > 0 || outcome.cache.len() != self.cache.len() {
+        // Stars and picks made while it ran are the catalog's now, not the scan's.
+        outcome.catalog.favorites = std::mem::take(&mut self.catalog.favorites);
+        outcome.catalog.recent = std::mem::take(&mut self.catalog.recent);
+        if rescan || outcome.described > 0 || outcome.cache.len() != self.cache.len() {
             self.write_plugins(&outcome);
         }
         self.catalog = outcome.catalog;
         self.cache = outcome.cache;
+        self.failed_plugins = self.cache.failures();
+        self.instances.hold_for_scan(false);
+        self.instances.retry_failed();
+        self.sync_instances();
+        self.prepare();
+        self.take_notices();
+        self.refresh_problems();
+        self.events.push(HostEvent::PluginsRescanned);
+        if again {
+            self.start_scan(true);
+            self.refresh_problems();
+        }
     }
 
     fn write_plugins(&mut self, outcome: &ScanOutcome) {
@@ -382,7 +480,19 @@ impl RealHost {
     }
 
     fn refresh_problems(&mut self) {
-        let problems = self.engine.problems();
+        let mut problems = self.engine.problems();
+        // Not missing yet: the running scan may find it.
+        for problem in &mut problems {
+            if self.instances.is_waiting(problem.instance) {
+                let name = self
+                    .setup
+                    .inserts()
+                    .chain(self.kept.iter().map(|k| &k.insert))
+                    .find(|i| i.instance == problem.instance)
+                    .map_or(problem.plugin_id.as_str(), |i| i.plugin.name.as_str());
+                problem.message = waiting(name);
+            }
+        }
         if problems != self.problems {
             self.problems = problems.clone();
             self.events.push(HostEvent::Problems(problems));
@@ -463,6 +573,13 @@ fn failures(failures: &[String]) -> Option<String> {
         ));
     }
     Some(toast)
+}
+
+/// What an insert's slot says while the plugin scan that may find its plugin runs.
+fn waiting(name: &str) -> String {
+    format!(
+        "{name} is not in the plugin list yet: the plugin scan under way may find it, and its slot passes audio through until then"
+    )
 }
 
 /// A setup with nothing in it: preparing it lets every lent instance go home.
@@ -553,6 +670,7 @@ impl Host for RealHost {
         let now = Instant::now();
         let heard = self.audio.poll(&self.setup, &self.engine, now);
         self.heard(heard);
+        self.poll_scan(now);
         // After the null backend's pump, so its cycle is in this reading.
         let reading = LoadReading::take(self.engine.stats(), self.engine.dsp());
         self.load.feed(now, reading);
@@ -697,13 +815,20 @@ impl Host for RealHost {
     }
 
     fn rescan_plugins(&mut self) {
-        self.scan(true);
-        self.instances.retry_failed();
-        self.sync_instances();
-        self.prepare();
-        self.take_notices();
-        self.refresh_problems();
-        self.events.push(HostEvent::PluginsRescanned);
+        match &mut self.scanning {
+            // A start's scan keeps failures: the rescan, which tries them again, follows it.
+            Some(scanning) if !scanning.rescan => scanning.again = true,
+            // A rescan runs already: it does what was asked.
+            Some(_) => {}
+            None => {
+                self.start_scan(true);
+                self.refresh_problems();
+            }
+        }
+    }
+
+    fn failed_plugins(&self) -> &[FailedBundle] {
+        &self.failed_plugins
     }
 
     fn next_poll(&self) -> Option<Duration> {
@@ -715,6 +840,9 @@ impl Host for RealHost {
         }
         if let Some(until) = self.kept.iter().map(|k| k.until).min() {
             sooner(until);
+        }
+        if self.scanning.is_some() {
+            sooner(now + SCAN_PROGRESS_EVERY);
         }
         // An open editor's edits travel on each tick; a retired instance is reaped on one.
         if !self.editors.is_empty() || self.instances.retiring() > 0 {
@@ -728,12 +856,21 @@ impl Host for RealHost {
 }
 
 impl Drop for RealHost {
-    /// Shutdown, in the kit's order: every editor closes before its window and its instance
-    /// go; the routings are cleared and the backend leaves, so no tick runs again; the final
+    /// Shutdown, in the kit's order: a plugin scan still running stops first, its child killed
+    /// (no plugin's timeout is waited out), and what it described is kept in `plugins.ron`;
+    /// every editor closes before its window and its instance go; the routings are cleared and the backend leaves, so no tick runs again; the final
     /// save, while every plugin is still live to give its state; an empty graph lets every
     /// lent instance come home, here; then every instance is retired and reaped here,
     /// processor before controller.
     fn drop(&mut self) {
+        if let Some(scanning) = self.scanning.take()
+            && let Some(mut partial) = scanning.scan.stop()
+            && partial.described > 0
+        {
+            partial.catalog.favorites = std::mem::take(&mut self.catalog.favorites);
+            partial.catalog.recent = std::mem::take(&mut self.catalog.recent);
+            self.write_plugins(&partial);
+        }
         for session in &mut self.editors {
             session.close();
         }

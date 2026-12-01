@@ -8,7 +8,7 @@ use vixmix_engine::InsertProblem;
 use vixmix_model::{
     AppRef, Applied, Command, DeviceInfo, InstanceId, MAX_CHANNELS, Refused, Setup,
 };
-use vixmix_plugins::{Catalog, PluginError};
+use vixmix_plugins::{Catalog, FailedBundle, PluginError, ScanProgress};
 
 /// How long the window shows the toast that undoes a removal. The host keeps the removed
 /// channel's or insert's plugin instances live a little longer, so an undo within the toast
@@ -56,9 +56,16 @@ pub trait Host {
     /// Stars or unstars a plugin in the browser, and keeps it in `plugins.ron`.
     fn set_favorite(&mut self, plugin_id: &str, favorite: bool);
     /// The menu's Rescan plugins: every bundle that failed is described again, a new or
-    /// changed one too, and every insert whose plugin was missing is tried again. Reports
-    /// [`HostEvent::PluginsRescanned`].
+    /// changed one too, and every insert whose plugin was missing is tried again. It runs
+    /// beside the window and returns at once: [`HostEvent::PluginScan`] says how far it is,
+    /// and [`HostEvent::PluginsRescanned`] that it has ended. Asked while a start's scan runs,
+    /// it follows that one; asked while a rescan runs, that rescan is it.
     fn rescan_plugins(&mut self);
+    /// The bundles the last scan could not describe, each with why and what to do: the
+    /// browser lists them as failed. New after each [`HostEvent::PluginsRescanned`].
+    fn failed_plugins(&self) -> &[FailedBundle] {
+        &[]
+    }
     /// How long the window may wait before it calls [`poll`](Host::poll) again although
     /// nothing happened on its side (the backend's news, the debounced save, a removed
     /// instance's undo running out); `None` when the host waits for nothing.
@@ -78,7 +85,12 @@ pub enum HostEvent {
     Devices(Vec<DeviceInfo>),
     /// The backend's state changed; the first poll always reports it.
     Backend(BackendState),
-    /// A rescan finished; the catalog is new.
+    /// A plugin scan (the start's or a rescan) is describing bundles: how far it is. Told at
+    /// most every [`SCAN_PROGRESS_EVERY`](crate::SCAN_PROGRESS_EVERY), only once it
+    /// describes a bundle, and always ended by [`HostEvent::PluginsRescanned`].
+    PluginScan(ScanProgress),
+    /// A plugin scan ended (the start's or a rescan); the catalog and
+    /// [`Host::failed_plugins`] are new.
     PluginsRescanned,
     /// An editor closed itself (or its plugin went away).
     EditorClosed(InstanceId),

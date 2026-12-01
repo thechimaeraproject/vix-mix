@@ -44,7 +44,10 @@ not decide when to save, prepare, route or retire (the host), nor hold anything 
 **Plugins are implemented (2026-11-04):** `vixmix-plugins` owns the scan (the SDK's places plus
 the preferences' extras, a per-bundle cache in `plugins.ron` so an unchanged bundle is not
 described again, and since round 1 a bundle that must be loaded described in a child process,
-`vix-mix --scan-bundle`, so one that aborts or hangs fails alone), the catalog's search,
+`vix-mix --scan-bundle`, so one that aborts or hangs fails alone; since 2026-11-30 the scan
+runs beside the window, `PluginScan`, its child waits on a thread of its own and an in-process
+scan a bundle a poll, with its progress, a stop that kills the child, the failed bundles listed
+and the instances held from calling a plugin missing until it ends), the catalog's search,
 favourites and recent, the instances on the UI thread
 (`sync` to a setup's inserts, a missing plugin reported once and passed through, state, `reap`
 in the kit's order), the `Rack` that lends processors to chains, the edit path of change
@@ -75,7 +78,9 @@ with Undo, plugin editor windows on X11 on Linux, and 60 Hz pacing while the win
 seen (nothing drawn while it is hidden); each gesture, the pacing and the editor windows'
 lifecycle are asserted headless against `FakeHost`; rebased onto lane 06's host, Undo is the
 host's restore command, stars and Rescan plugins go to the host, a pass-through insert is
-marked on its slot, and the host is polled when it asks between frames. It owns no setup,
+marked on its slot, and the host is polled when it asks between frames; since 2026-11-30 a
+running plugin scan's progress shows in the browser's footer or at the header's right, and the
+browser lists the bundles that failed. It owns no setup,
 audio or plugin (the host does); round 1 added telling an editor the size its window took and
 the model's bound on plugin folders (change request 10, applied 2026-11-10), closing in order
 when `SIGTERM`, `SIGINT` or `SIGHUP` asks, and its windows named for the desktop entry and
@@ -104,8 +109,9 @@ keeps the two-minute acceptance open until a shell with realtime scheduling. Cha
 backend) are agreed and applied.
 
 **The host is implemented (2026-11-04):** `vixmix-host` owns the orchestration: boot in order
-(setup, plugins rescanned against their cache, instances with their state, the engine prepared,
-then the backend), PipeWire kept for the whole run on Linux (a new quantum asked for in place,
+(setup and the cached catalog, a plugin scan started beside the window and not waited for,
+instances with their state, the engine prepared, then the backend; at the scan's end the new
+catalog, every failed insert tried again and the window told, change request 17), PipeWire kept for the whole run on Linux (a new quantum asked for in place,
 change request 9) with every app routed the moment it appears and again when the setup moves
 it, each command's `Applied` acted on, the save debounced
 500 ms, a removed channel's or insert's instances kept for its undo (handed out as

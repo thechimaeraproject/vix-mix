@@ -1,5 +1,7 @@
 //! What each frame draws and senses: the 34-point header (the menu button, the title, the
-//! display with the rate, the quantum, its milliseconds and the DSP load with its peak), the
+//! display with the rate, the quantum, its milliseconds and the DSP load with its peak, and,
+//! while a plugin scan runs and the browser is shut, a quiet line at its right saying how far
+//! the scan is), the
 //! banner when the audio needs the user (the host's `BackendState::banner`: no backend, the
 //! mixer idle with what would drive it, the daemon gone), the console under them filling the
 //! rest of the window ([`console::Geometry`]), then the open popover and the toast line over
@@ -16,7 +18,7 @@ use egui::{
     Align2, Color32, CornerRadius, Event, Frame, Galley, Id, Key, Margin, Painter, Pos2, Rect,
     RichText, Stroke, Ui, Vec2, pos2, vec2,
 };
-use vixmix_host::{Host, StatsFrame};
+use vixmix_host::{Host, ScanProgress, StatsFrame};
 use vixmix_model::Setup;
 
 use crate::console::{self, Anchor, ConsoleView, Cx, Geometry, Layout};
@@ -84,6 +86,9 @@ pub fn draw(root: &mut Ui, shell: &mut Shell, host: &dyn Host) -> Vec<Intent> {
     let mut layout = Layout::default();
     let open = shell.popover.as_ref().map(Popover::anchor);
     let mut header_width = 0.0;
+    // The browser says how far a scan is where the eye already is; the header, when it is shut.
+    let browsing = matches!(shell.popover, Some(Popover::Browser(_)));
+    let scan = shell.scan.as_ref().filter(|_| !browsing);
 
     egui::Panel::top("vix-mix header")
         .exact_size(size::HEADER)
@@ -94,6 +99,7 @@ pub fn draw(root: &mut Ui, shell: &mut Shell, host: &dyn Host) -> Vec<Intent> {
             header_width = header(
                 ui,
                 host.stats(),
+                scan,
                 open,
                 shell.keyboard,
                 &mut layout,
@@ -168,6 +174,7 @@ pub fn draw(root: &mut Ui, shell: &mut Shell, host: &dyn Host) -> Vec<Intent> {
                     out: &mut out,
                     keyboard: shell.keyboard,
                     login: &shell.login,
+                    scan: shell.scan.as_ref(),
                 };
                 let (outcome, rect) = popover::show(&ctx, popover, anchor, screen, &mut pop_cx);
                 let outside = ctx.input(|i| {
@@ -208,11 +215,13 @@ pub fn draw(root: &mut Ui, shell: &mut Shell, host: &dyn Host) -> Vec<Intent> {
     out
 }
 
-/// The header: the menu button and the title on the left, the display centred, the bottom
-/// edge in black. Returns the width it needs so the display clears the title.
+/// The header: the menu button and the title on the left, the display centred, a running
+/// plugin scan's progress at the right where it fits, the bottom edge in black. Returns the
+/// width it needs so the display clears the title (the scan's line takes only what is left).
 fn header(
     ui: &Ui,
     stats: StatsFrame,
+    scan: Option<&ScanProgress>,
     open: Option<Anchor>,
     keyboard: bool,
     layout: &mut Layout,
@@ -259,6 +268,20 @@ fn header(
     let title_right = title_x + title.size().x;
     strip::place(painter, title, Align2::LEFT_CENTER, pos2(title_x, y));
     let display_width = display(painter, pos2(rect.center().x, y), stats);
+    if let Some(scan) = scan {
+        let left = rect.center().x + display_width / 2.0 + size::SCAN_LINE_GAP;
+        let right = rect.right() - size::HEADER_PAD_X - size::SCAN_LINE_PAD;
+        if right - left >= size::SCAN_LINE_MIN {
+            let line = strip::truncated(
+                painter,
+                &crate::browser::scan_words(scan),
+                font::sans(font::SMALL),
+                colour::FAINT,
+                right - left,
+            );
+            strip::place(painter, line, Align2::RIGHT_CENTER, pos2(right, y));
+        }
+    }
     2.0 * (title_right - rect.left() + size::HEADER_PAD_X) + display_width
 }
 
