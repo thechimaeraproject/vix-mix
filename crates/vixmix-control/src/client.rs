@@ -32,7 +32,7 @@ pub enum ClientError {
     )]
     NotAMixer { path: PathBuf, said: String },
     #[error(
-        "Vix Mix did not answer within {} seconds: its window may be busy (a plugin scan holds it); send the request again",
+        "Vix Mix did not answer within {} seconds: its window may be busy (a plugin that is slow to load holds it); send the request again",
         .0.as_secs()
     )]
     Silent(Duration),

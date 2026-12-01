@@ -170,8 +170,8 @@ mod unix {
     use super::{Asked, DONE, NO_MIXER, Place, REFUSED, What};
     use crate::control::{FAKE_PROFILE, profile_name};
 
-    /// How long one request waits for its answer. A mixer that is scanning plugins holds its
-    /// window's thread for longer than this; a shortcut should say so rather than hang.
+    /// How long one request waits for its answer. A plugin that is slow to load can hold a
+    /// mixer's window's thread for longer than this; a shortcut should say so rather than hang.
     const PATIENCE: Duration = Duration::from_secs(5);
 
     pub fn run(asked: Asked) -> i32 {

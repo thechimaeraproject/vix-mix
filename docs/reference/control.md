@@ -330,8 +330,8 @@ it.
 to wait for each line, `None` for as long as it takes. It fails as `ClientError::NoMixer`
 when nothing answers at the path (start Vix Mix), `Refused` with the mixer's own words when
 the connection was answered with a refusal (the ninth), `NotAMixer` when what answers does
-not greet as a mixer, `Silent` when a line did not come within the patience (a plugin scan
-holds the mixer's window), and `Closed` when the mixer closed before it answered.
+not greet as a mixer, `Silent` when a line did not come within the patience (a plugin slow
+to load holds the mixer's window), and `Closed` when the mixer closed before it answered.
 `protocol()` is the number the mixer said, to compare with `PROTOCOL`.
 
 `ask(line) -> Answer { lines, events, error }` sends one request and reads to the line that
