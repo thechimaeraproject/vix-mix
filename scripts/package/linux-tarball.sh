@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # linux-tarball.sh: builds Vix Mix's release tarball on Linux. A release build of the vix-mix
-# binary, with the desktop entry, the icon, the AppStream metainfo, the fonts' licence and
-# packaging/linux/install.sh, laid out as the XDG tree install.sh copies from:
+# binary, with the desktop entry, the icon, the AppStream metainfo, the licences (Vix Mix's and
+# the fonts') and packaging/linux/install.sh, laid out as the XDG tree install.sh copies from:
 #
 #   vix-mix-<version>-linux-<arch>/
 #     install.sh
@@ -9,6 +9,7 @@
 #     share/applications/org.chimaeraproject.vixmix.desktop
 #     share/icons/hicolor/scalable/apps/org.chimaeraproject.vixmix.svg
 #     share/metainfo/org.chimaeraproject.vixmix.metainfo.xml
+#     share/licenses/vix-mix/LICENSE
 #     share/licenses/vix-mix/OFL.txt
 #
 # written to <target>/package/ as a .tar.gz with its .sha256 (<target> is $CARGO_TARGET_DIR or
@@ -47,6 +48,7 @@ install -Dm755 packaging/linux/install.sh "$stage/install.sh"
 install -Dm644 "packaging/linux/$ID.desktop" "$stage/share/applications/$ID.desktop"
 install -Dm644 "packaging/linux/$ID.svg" "$stage/share/icons/hicolor/scalable/apps/$ID.svg"
 install -Dm644 "$meta" "$stage/share/metainfo/$ID.metainfo.xml"
+install -Dm644 LICENSE "$stage/share/licenses/vix-mix/LICENSE"
 install -Dm644 app/assets/fonts/OFL.txt "$stage/share/licenses/vix-mix/OFL.txt"
 
 tar -C "$out" --owner=0 --group=0 --numeric-owner -czf "$out/$name.tar.gz" "$name"
