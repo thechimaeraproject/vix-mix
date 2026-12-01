@@ -240,6 +240,7 @@ pub fn channel(ui: &mut Ui, rect: Rect, view: &ChannelView<'_>, cx: &mut Cx<'_>)
             &mut cx.gestures.fader,
             cx.keyboard,
             cx.out,
+            &mut cx.layout.faders,
         );
     }
     scale(ui.painter(), middle, true);
@@ -321,6 +322,7 @@ pub fn mix(ui: &mut Ui, rect: Rect, view: &MixView<'_>, cx: &mut Cx<'_>) {
         &mut cx.gestures.fader,
         cx.keyboard,
         cx.out,
+        &mut cx.layout.faders,
     );
     scale(ui.painter(), scale_rect, false);
 

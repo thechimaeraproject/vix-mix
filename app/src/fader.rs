@@ -17,16 +17,21 @@
 //! What stays here: which fader a column is ([`Target`]) and the command each move sends, the
 //! jump (the kit's fader only drags; the jump belongs in its `Gestures` once the kit has it),
 //! the steps, the focus ring, and the theme's sizes and colours.
+//!
+//! **For the frame of the meters alone** ([`crate::meters_frame`]) each fader is painted
+//! between two markers and recorded as it was painted ([`Painted`]), so the next frames can
+//! paint it again with new bars through the kit's own painter ([`paint`]), in its place.
 
 use chimaeraproject_egui_audio::{
     self as audio, Back, FaderLook, Fill, Gestures, MeterFaderStyle, MeterStyle, PeakLine,
 };
-use egui::{Event, Id, PointerButton, Rect, Ui};
+use egui::{Event, Id, Painter, PointerButton, Rect, Ui};
 use vixmix_model::{ChannelId, Command, MixId, taper};
 
 pub use audio::{Side, keep_focus, take_focus};
 
 use crate::meters::Pair;
+use crate::meters_frame;
 use crate::shell::Intent;
 use crate::theme::{colour, size};
 use crate::widgets;
@@ -80,8 +85,48 @@ pub struct Look<'a> {
     pub muted: bool,
 }
 
+/// A fader as a frame painted it: everything the kit's painter took but the bars, so a frame
+/// of the meters alone paints it again with new bars and nothing else changed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Painted {
+    pub target: Target,
+    pub column: Rect,
+    pub side: Side,
+    pub big: bool,
+    /// Where its line was drawn: the setup's position, or where a press jumped it.
+    pub position: f32,
+    pub muted: bool,
+    /// Under the pointer or held: the thicker line.
+    pub hot: bool,
+}
+
+/// Paints `painted` with `bars` through the kit's painter, as [`fader`] paints it.
+pub fn paint(painter: &Painter, painted: &Painted, bars: &Pair) {
+    let look = FaderLook {
+        side: painted.side,
+        position: painted.position,
+        bars,
+        muted: painted.muted,
+    };
+    audio::paint_meter_fader(
+        painter,
+        painted.column,
+        &look,
+        &style(painted.big),
+        painted.hot,
+    );
+}
+
+/// Where `painted`'s bars are.
+#[cfg(test)]
+pub fn bars(painted: &Painted) -> Rect {
+    audio::bars_rect(painted.column, painted.side, &style(painted.big))
+}
+
 /// One fader over `column`: senses its gestures, pushes their commands to `out`, keeps a
-/// drag in `drag`, and paints it.
+/// drag in `drag`, and paints it between the markers of the frame of the meters alone,
+/// recorded in `painted`.
+#[allow(clippy::too_many_arguments)]
 pub fn fader(
     ui: &Ui,
     column: Rect,
@@ -90,6 +135,7 @@ pub fn fader(
     drag: &mut Option<Drag>,
     keyboard: bool,
     out: &mut Vec<Intent>,
+    painted: &mut Vec<Painted>,
 ) {
     let jumped = jump(ui, column, target, look.position, drag);
     if let Some(position) = jumped
@@ -104,6 +150,8 @@ pub fn fader(
         muted: look.muted,
     };
     let style = style(look.big);
+    let index = painted.len();
+    meters_frame::mark(ui, index, false);
     let moved = audio::meter_fader(
         ui,
         column,
@@ -114,6 +162,17 @@ pub fn fader(
         &GESTURES,
         drag,
     );
+    meters_frame::mark(ui, index, true);
+    painted.push(Painted {
+        target,
+        column,
+        side: shown.side,
+        big: look.big,
+        position: shown.position,
+        muted: shown.muted,
+        // As the kit works it out: hovered, or the pointer held on it.
+        hot: moved.response.hovered() || moved.response.is_pointer_button_down_on(),
+    });
     if jumped.is_some() {
         take_focus(&moved.response);
     }

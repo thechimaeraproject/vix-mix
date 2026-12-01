@@ -106,16 +106,15 @@ impl Gpu {
         self.surface.configure(&self.device, &self.config);
     }
 
-    /// Draws one egui frame into the next surface texture and presents it. Returns whether a
-    /// frame reached the screen; a lost or outdated surface is reconfigured and the frame
-    /// skipped, and the caller redraws.
+    /// Draws one tessellated frame into the next surface texture and presents it. Returns
+    /// whether a frame reached the screen; a lost or outdated surface is reconfigured and the
+    /// frame skipped, and the caller redraws.
     ///
     /// The texture deltas are applied whether or not a frame is drawn: egui hands each one
     /// out once, and a delta dropped unapplied is a font atlas the next frame lacks.
     pub fn render(
         &mut self,
-        egui_ctx: &egui::Context,
-        shapes: Vec<egui::epaint::ClippedShape>,
+        paint_jobs: &[egui::ClippedPrimitive],
         textures_delta: egui::TexturesDelta,
         pixels_per_point: f32,
     ) -> Result<bool, String> {
@@ -153,7 +152,6 @@ impl Gpu {
             size_in_pixels: [self.config.width, self.config.height],
             pixels_per_point,
         };
-        let paint_jobs = egui_ctx.tessellate(shapes, pixels_per_point);
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -166,7 +164,7 @@ impl Gpu {
             &mut encoder,
             &view,
             self.clear,
-            &paint_jobs,
+            paint_jobs,
             &screen,
         );
         free_all(&mut self.egui);

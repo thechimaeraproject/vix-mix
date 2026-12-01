@@ -88,11 +88,14 @@ made with the launcher's activation token (2026-11-11), its soft open-file limit
 first of all, before a plugin's module can lower the hard one for good (2026-11-30, issue
 41), one mixer a session (2026-11-30): the real host's process holds
 `$XDG_RUNTIME_DIR/vix-mix/mixer.lock` for its life, and a second start asks the first over
-its control socket to come forward (`raise`) and exits 0, and Start at login in Preferences
+its control socket to come forward (`raise`) and exits 0, Start at login in Preferences
 (the XDG autostart entry, read from its file) with, when systemd starts it before the session
-has a display, a bounded wait for one (issue 35, 2026-11-30); a frame for the meters alone is
-still left to it (handoff 09). Its CPU acceptance is met, read per machine as the main session ruled (0.16 to
-0.46 %; of one core, 3.8 to 6.3 % in a release build). See
+has a display, a bounded wait for one (issue 35, 2026-11-30), and a frame for the meters alone
+(2026-11-30, handoff 09 step 12): while nothing else changes, the faders painted again over the
+last pass's tessellation with no egui pass, drawing exactly what the pass would. Its CPU
+acceptance is met, read per machine as the main session ruled (0.16 to 0.46 % on Windows,
+measured before the frame for the meters alone; of one core on Fedora in a release build, 1.8
+to 2.0 % with it, 3.4 to 3.7 % without). See
 [docs/reference/app.md](docs/reference/app.md) and
 [handoff 05](docs/handoffs/05-app.md).
 
@@ -170,10 +173,10 @@ that throws on the audio thread aborts the mixer (the kit's issue 219), nothing 
 second Vix Mix (34), autostart after a quick logout and login can leave no mixer running
 (35), and a JUCE plugin cuts the open-file limit of Vix Mix and of everything it starts to
 8192 (41). A fourth batch (2026-11-30) fixed the open-file limit, raised at start (41), one
-mixer a session (34), Start at login with a wait for the session's display (35) and the
-plugin scan beside the window, with its progress and its failures listed (16). Still open in
-round 1: issue 17, the kit's issue 219, the measured figures of handoff 09 items 1, 2 and 5,
-and the by-hand check on Fedora that each fix left in its item.
+mixer a session (34), Start at login with a wait for the session's display (35), the plugin
+scan beside the window, with its progress and its failures listed (16) and a frame for the
+meters alone (17). Still open in round 1: the kit's issue 219, the measured figures of
+handoff 09 items 1, 2 and 5, and the by-hand check on Fedora that each fix left in its item.
 
 **The control from outside is implemented (2026-11-16):** `vixmix-control` owns how another
 program of the user's reads, changes and follows the console: one request a line

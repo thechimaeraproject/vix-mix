@@ -21,7 +21,7 @@ built. Nothing outside `app/` changed: `crates/vixmix-host/src/fake.rs` is uncha
 example data held everything the window shows. The build map's change request 10, agreed by
 the main session on 2026-11-04, names the two things the window still needs (an editor told
 its size, the model's bound on plugin folders); round 1 (handoff 09) builds them, with the
-frame for the meters alone that the CPU deviation names. Deviations, each with its reason:
+frame for the meters alone that the CPU deviation names (built 2026-11-30, step 12). Deviations, each with its reason:
 
 - **The capture is the whole console, not one strip of each.** Every channel strip is the
   one `strip::channel` and both mixes the one `strip::mix`, so six and two cost nothing more,
@@ -94,12 +94,14 @@ frame for the meters alone that the CPU deviation names. Deviations, each with i
   strokes tessellate about as fast as a mesh is copied; the record's earlier estimate of 1 % of
   a core for it was wrong). Earlier cuts with no difference measurable over the noise on
   Windows: egui's viewport facts asked only when they may have changed (which matters on X11,
-  a round trip each) and no scroll area for a well whose chain fits. A frame for the meters
-  alone when nothing else changed, skipping egui's pass and keeping the rest of the console's
-  tessellation (about 0.6 ms of the debug build's 1.1, but a second drawing path that must know
-  everything that can change), is the cut that would bring the per-core figure under 5 %; it
-  is left to a later round (handoff 09). For comparison, the user's Wave Link took 18.3 % of
-  one core over the same kind of sample.
+  a round trip each) and no scroll area for a well whose chain fits. For comparison, the
+  user's Wave Link took 18.3 % of one core over the same kind of sample. The cut these figures
+  pointed at, a frame for the meters alone when nothing else changed, skipping egui's pass
+  and keeping the rest of the console's tessellation, was built in round 1 (handoff 09 step
+  12, [#17](https://github.com/thechimaeraproject/vix-mix/issues/17), 2026-11-30): on Fedora
+  a release build went from 3.4 to 3.7 % of one core to 1.8 to 2.0 %, so the per-core figure
+  is under 5 % there with room to spare; the Windows figures above predate it and are still
+  to be taken again ([reference/app.md](../reference/app.md) § Verification).
 - **What the prototype does not have**: an input or output that is in use but absent is listed
   first, marked "not connected"; a new hardware channel starts with no input picked (the
   model's `AddChannel`; the prototype picked one); the keyboard focus ring follows a Tab, for

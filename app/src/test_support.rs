@@ -219,6 +219,8 @@ pub struct Harness {
     pub outlines: Vec<(Rect, Color32)>,
     /// What the last frame's gestures asked.
     pub intents: Vec<Intent>,
+    /// Pixels a point in [`Harness::quiet_frame`]'s input; `None` leaves it to egui (one).
+    pub scale: Option<f32>,
 }
 
 impl Harness {
@@ -246,6 +248,7 @@ impl Harness {
             whole: Vec::new(),
             outlines: Vec::new(),
             intents: Vec::new(),
+            scale: None,
         };
         harness.idle(1);
         harness
@@ -309,6 +312,38 @@ impl Harness {
         self.read(&output.shapes);
         self.shell
             .dispatch(&mut self.host, &mut self.editors, intents);
+    }
+
+    /// A frame with nothing happening, as [`Harness::idle`] draws one, and what it ran on and
+    /// made: the input, egui's output (its texture deltas handled), and the shapes as egui
+    /// output them. What the window keeps for its frames of the meters alone.
+    pub fn quiet_frame(&mut self) -> (egui::RawInput, egui::FullOutput) {
+        self.serve();
+        let mut input = egui::RawInput {
+            screen_rect: Some(self.screen),
+            time: Some(self.time),
+            ..Default::default()
+        };
+        if let Some(scale) = self.scale {
+            input
+                .viewports
+                .entry(egui::ViewportId::ROOT)
+                .or_default()
+                .native_pixels_per_point = Some(scale);
+        }
+        self.time += 1.0 / 60.0;
+        let mut intents = Vec::new();
+        let (shell, host) = (&mut self.shell, &self.host);
+        let mut output = self.ctx.run_ui(input.clone(), |root| {
+            intents = ui::draw(root, shell, host);
+        });
+        output.textures_delta.clear();
+        self.read(&output.shapes);
+        assert!(
+            intents.is_empty(),
+            "nothing pressed, nothing asked: {intents:?}"
+        );
+        (input, output)
     }
 
     /// Keeps the texts a frame painted, those it painted whole inside their clip, and the rects

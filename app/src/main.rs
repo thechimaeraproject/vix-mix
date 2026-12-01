@@ -7,7 +7,8 @@
 //! the [`console`] of [`strip`]s (each with its [`fader`]s and its FX [`well`], inserts dragged
 //! by [`drag`]), the [`popover`]s and the plugin [`browser`], the [`toast`] line, in the
 //! [`theme`]'s colours, sizes and fonts, with the prototype's [`icons`], the shared
-//! [`widgets`] and the [`meters`]' levels and peak-hold lines; [`shell`] the window's state
+//! [`widgets`] and the [`meters`]' levels and peak-hold lines, which a frame of the meters
+//! alone ([`meters_frame`]) paints again when nothing else changed; [`shell`] the window's state
 //! between frames and what it does with a frame's gestures; [`editors`] the plugin editor
 //! windows; [`control`] the control socket served against the host; [`desktop`] what the
 //! desktop knows a window by (its name, the launcher's activation token); `session` (Linux)
@@ -47,6 +48,7 @@ mod icons;
 #[cfg(unix)]
 mod limits;
 mod meters;
+mod meters_frame;
 mod pacing;
 mod popover;
 #[cfg(target_os = "linux")]

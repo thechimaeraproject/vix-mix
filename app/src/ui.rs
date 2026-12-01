@@ -86,6 +86,8 @@ pub fn draw(root: &mut Ui, shell: &mut Shell, host: &dyn Host) -> Vec<Intent> {
     let mut layout = Layout::default();
     let open = shell.popover.as_ref().map(Popover::anchor);
     let mut header_width = 0.0;
+    // Read once: what the header draws is what a frame of the meters alone compares.
+    shell.stats = host.stats();
     // The browser says how far a scan is where the eye already is; the header, when it is shut.
     let browsing = matches!(shell.popover, Some(Popover::Browser(_)));
     let scan = shell.scan.as_ref().filter(|_| !browsing);
@@ -98,7 +100,7 @@ pub fn draw(root: &mut Ui, shell: &mut Shell, host: &dyn Host) -> Vec<Intent> {
         .show(root, |ui| {
             header_width = header(
                 ui,
-                host.stats(),
+                shell.stats,
                 scan,
                 open,
                 shell.keyboard,
@@ -155,6 +157,7 @@ pub fn draw(root: &mut Ui, shell: &mut Shell, host: &dyn Host) -> Vec<Intent> {
         shell.least = vec2(least.x.max(header_width), area.top() + least.y);
         shell.console = geometry.rect;
     });
+    shell.painted = std::mem::take(&mut layout.faders);
 
     // A drag closes the popover, as does a press outside it or Escape.
     if started && let Some(popover) = shell.popover.take() {

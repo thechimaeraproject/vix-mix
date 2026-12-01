@@ -6,7 +6,10 @@
 //! [`Meters`](crate::meters::Meters), the open editors served;
 //! then egui runs [`ui::draw`], which returns what the gestures asked; the [`Shell`] carries
 //! that out against the host; editors it queued open in windows of their own; the window
-//! keeps at least the console's size.
+//! keeps at least the console's size. The pass is kept ([`Kept`]), and while nothing but the
+//! meters changes the frames after it are of the meters alone: the faders painted again over
+//! the kept tessellation, no egui pass ([`crate::meters_frame`]). Whatever else may have
+//! changed drops what was kept ([`Running::changed`]).
 //!
 //! **Pacing** is the [`Pacer`]'s ([`crate::pacing`]): the event loop sleeps until the frame
 //! or the hidden tick it names. Frames come only while the window can be seen: on a 60 Hz
@@ -51,6 +54,7 @@ use crate::desktop;
 use crate::editors::EditorWindows;
 use crate::gpu::Gpu;
 use crate::guard::Guard;
+use crate::meters_frame::{Kept, Pass};
 use crate::pacing::{Next, Pacer, VIEWPORT_CHECK, Wake, Wants};
 use crate::shell::Shell;
 use crate::theme::pop;
@@ -129,6 +133,16 @@ struct Running {
     first_drawn: Option<Instant>,
     /// The least size the window has been given, in points: what the content needs.
     min_size: egui::Vec2,
+    /// The last egui pass, kept for the frames of the meters alone; `None` once anything but
+    /// the meters may have changed.
+    kept: Option<Kept>,
+    /// Where a frame of the meters alone paints the faders again (`meters_frame::repaint`): a
+    /// context of its own, so nothing it paints can reach the window's passes.
+    scratch: egui::Context,
+    /// How many egui passes the window has run.
+    passes: u64,
+    /// How many frames of the meters alone reached the screen.
+    meters_alone_drawn: u64,
 }
 
 impl ApplicationHandler<Asked> for App {
@@ -205,6 +219,10 @@ impl ApplicationHandler<Asked> for App {
             return;
         }
         let response = running.egui_state.on_window_event(&running.window, &event);
+        if response.repaint {
+            // egui took something from it: what the next pass draws may differ.
+            running.changed();
+        }
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(size) => {
@@ -337,6 +355,10 @@ impl Running {
             viewport_checked: None,
             first_drawn: None,
             min_size: least,
+            kept: None,
+            scratch: egui::Context::default(),
+            passes: 0,
+            meters_alone_drawn: 0,
         })
     }
 
@@ -354,6 +376,7 @@ impl Running {
     /// asked again whether it is minimised, egui's viewport facts are asked again at the next
     /// frame, and a window that has just come back into view draws.
     fn seen(&mut self, change: impl FnOnce(&mut crate::pacing::Visibility)) {
+        self.changed();
         let was_hidden = self.pacer.seen.hidden();
         change(&mut self.pacer.seen);
         self.pacer.seen.minimized = self.window.is_minimized() == Some(true);
@@ -407,6 +430,9 @@ impl Running {
     fn serve_host(&mut self) -> bool {
         let events = control::poll(self.host.as_mut(), &mut self.control);
         let news = !events.is_empty();
+        if news {
+            self.changed();
+        }
         let now = self.clock();
         self.shell.events(events, now, &mut self.editors);
         self.editors.tick(self.host.as_mut());
@@ -422,6 +448,8 @@ impl Running {
         if let Some(raise) = &served.raise {
             self.forward.raise(&*self.window, raise.token.as_deref());
         }
+        // A request may have changed the setup: the next frame is a pass.
+        self.changed();
         if !served.changed {
             return;
         }
@@ -499,13 +527,94 @@ impl Running {
         // messages were stamped with.
         raw_input.time = Some(self.clock());
         self.first_frame = false;
+        let meters_alone = self
+            .kept
+            .as_ref()
+            .is_some_and(|kept| kept.holds(&raw_input, self.host.stats()));
+        let (drawn, repaint, acted) = if meters_alone {
+            self.meters_alone()?
+        } else {
+            self.pass(event_loop, raw_input)?
+        };
+        // Only a frame that reached the screen counts; a refused one still takes its slot.
+        if drawn {
+            self.frames += 1;
+            self.meters_alone_drawn += u64::from(meters_alone);
+            self.first_drawn.get_or_insert(started);
+        }
+        if self.quit_after_frames.is_some_and(|n| self.frames >= n) {
+            let took = self.first_drawn.map_or(0.0, |t| t.elapsed().as_secs_f64());
+            log::info!(
+                "drew {} frames in {took:.2} s after the first ({:.1} a second), {} of them of the meters alone; closing as --quit-after-frames asked",
+                self.frames,
+                (self.frames - 1) as f64 / took.max(f64::EPSILON),
+                self.meters_alone_drawn,
+            );
+            event_loop.exit();
+            return Ok(());
+        }
+
+        let wants = Wants {
+            repaint,
+            animating: self.animating(),
+            editors: !self.editors.is_empty(),
+            acted,
+            poll: self.host.next_poll(),
+        };
+        let next = self.pacer.end(slot, Instant::now(), Some(drawn), wants);
+        schedule(event_loop, next);
+        Ok(())
+    }
+
+    /// egui's pass over the whole window, its gestures carried out, and the pass kept for the
+    /// frames of the meters alone; whether it reached the screen, egui's repaint delay, and
+    /// whether it acted.
+    fn pass(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        raw_input: egui::RawInput,
+    ) -> Result<(bool, Option<std::time::Duration>, bool), String> {
+        let input = raw_input.clone();
         let mut intents = Vec::new();
         let (shell, host) = (&mut self.shell, &*self.host);
         let output = self.egui_ctx.run_ui(raw_input, |root| {
             intents = ui::draw(root, shell, host);
         });
+        self.passes += 1;
+        let egui::FullOutput {
+            platform_output,
+            textures_delta,
+            shapes,
+            pixels_per_point,
+            viewport_output,
+        } = output;
+        let repaint = viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .map(|v| v.repaint_delay);
+        // Kept before the gestures are carried out: it is what this pass drew.
+        let mut kept = Kept::from_pass(
+            &self.egui_ctx,
+            &self.scratch,
+            shapes,
+            &Pass {
+                input: &input,
+                painted: &self.shell.painted,
+                stats: self.shell.stats,
+                repaint,
+                pixels_per_point,
+                passes: self.passes,
+            },
+            &self.shell.meters,
+            self.host.setup(),
+        );
         // A frame that acted draws again at once: what it changed shows on the next.
         let acted = !intents.is_empty();
+        if acted {
+            kept.forget();
+        }
+        if let Some(why) = kept.why_not() {
+            log::trace!("the next frame is a pass too: {why}");
+        }
         self.shell
             .dispatch(self.host.as_mut(), &mut self.editors, intents);
         self.shell
@@ -515,46 +624,36 @@ impl Running {
         }
         self.fit();
 
-        let egui::FullOutput {
-            platform_output,
-            textures_delta,
-            shapes,
-            pixels_per_point,
-            viewport_output,
-        } = output;
         self.egui_state
             .handle_platform_output(&self.window, platform_output);
         let drawn = self
             .gpu
-            .render(&self.egui_ctx, shapes, textures_delta, pixels_per_point)?;
-        // Only a frame that reached the screen counts; a refused one still takes its slot.
-        if drawn {
-            self.frames += 1;
-            self.first_drawn.get_or_insert(started);
-        }
-        if self.quit_after_frames.is_some_and(|n| self.frames >= n) {
-            let took = self.first_drawn.map_or(0.0, |t| t.elapsed().as_secs_f64());
-            log::info!(
-                "drew {} frames in {took:.2} s after the first ({:.1} a second); closing as --quit-after-frames asked",
-                self.frames,
-                (self.frames - 1) as f64 / took.max(f64::EPSILON),
-            );
-            event_loop.exit();
-            return Ok(());
-        }
+            .render(kept.primitives(), textures_delta, pixels_per_point)?;
+        self.kept = Some(kept);
+        Ok((drawn, repaint, acted))
+    }
 
-        let wants = Wants {
-            repaint: viewport_output
-                .get(&egui::ViewportId::ROOT)
-                .map(|v| v.repaint_delay),
-            animating: self.animating(),
-            editors: !self.editors.is_empty(),
-            acted,
-            poll: self.host.next_poll(),
+    /// A frame of the meters alone: the faders painted again over the kept pass, no egui
+    /// pass. Whether it reached the screen; egui asked for no repaint, and nothing acted.
+    fn meters_alone(&mut self) -> Result<(bool, Option<std::time::Duration>, bool), String> {
+        let Some(kept) = self.kept.as_mut() else {
+            return Ok((false, None, false));
         };
-        let next = self.pacer.end(slot, Instant::now(), Some(drawn), wants);
-        schedule(event_loop, next);
-        Ok(())
+        kept.meters(&self.egui_ctx, &self.scratch, &self.shell.meters);
+        if !self.editors.is_empty() {
+            self.editors.follow(self.host.as_mut());
+        }
+        let drawn = self.gpu.render(
+            kept.primitives(),
+            egui::TexturesDelta::default(),
+            kept.pixels_per_point(),
+        )?;
+        Ok((drawn, None, false))
+    }
+
+    /// Something besides the meters may have changed: the next frame is egui's pass.
+    fn changed(&mut self) {
+        self.kept = None;
     }
 
     /// Asks for a frame for input as soon as the 60 Hz cap allows, and none while hidden.
