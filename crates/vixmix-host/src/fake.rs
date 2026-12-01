@@ -8,6 +8,13 @@
 //! muted send shows nothing, and a mix shows the loudest unmuted send into it scaled by its
 //! own fader. A channel with no running app is silent. The randomness is a seeded generator,
 //! so a test sees the same signal every run.
+//!
+//! **Rescan plugins** walks a simulated scan on the same clock: [`FAKE_SCAN`]'s bundles, one
+//! every [`FAKE_BUNDLE_MS`], each told as [`HostEvent::PluginScan`], then
+//! [`HostEvent::PluginsRescanned`] with one bundle that failed ([`Host::failed_plugins`]), so
+//! `--fake` shows the scan's progress and the browser's failed row by hand, and a test steps
+//! through them with [`FakeHost::advance`]. Before the first rescan nothing has failed, which
+//! keeps the look gate's capture as it was.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -19,7 +26,7 @@ use vixmix_model::{
     Applied, ChannelId, Command, DeviceDirection, DeviceInfo, InstanceId, MAX_CHANNELS, Refused,
     Setup, Source, apply, example, taper,
 };
-use vixmix_plugins::{Catalog, PluginEntry, PluginKind};
+use vixmix_plugins::{Catalog, FailedBundle, PluginEntry, PluginKind, ScanProgress};
 
 use crate::host::{
     AppPresence, BackendState, ChannelLevels, Host, HostError, HostEvent, MeterFrame, StatsFrame,
@@ -33,6 +40,22 @@ const FRAME_MS: f64 = 1000.0 / 60.0;
 /// How far the simulated worst cycle sits above the simulated load: three points, so the
 /// header's DSP bar shows its peak tick just past the fill.
 const PEAK_ABOVE: f32 = 0.03;
+
+/// The bundles [`FakeHost`]'s simulated rescan describes, in order; the last fails.
+pub const FAKE_SCAN: [&str; 6] = [
+    "FabFilter Pro-Q 3.vst3",
+    "LSP Compressor Stereo.vst3",
+    "Noise Suppression for Voice.vst3",
+    "OTT.vst3",
+    "ValhallaVintageVerb.vst3",
+    "Old Tape Echo.vst3",
+];
+
+/// How long each of [`FAKE_SCAN`]'s bundles takes to describe, in the simulation's ms.
+pub const FAKE_BUNDLE_MS: f64 = 450.0;
+
+/// Why [`FAKE_SCAN`]'s last bundle failed, as a real scan says it.
+const FAKE_FAILURE: &str = "the plugin crashed while it loaded (signal 6, SIGABRT), so it was skipped and the other plugins were scanned; fix or remove the plugin (update it, or install or start what it needs), then rescan plugins (menu, Rescan plugins)";
 
 /// How a channel's simulated signal behaves: the prototype's `style`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,6 +115,9 @@ pub struct FakeHost {
     frame: MeterFrame,
     stats: StatsFrame,
     events: Vec<HostEvent>,
+    /// When the simulated rescan started, in the simulation's ms, and the last bundle told.
+    scan: Option<(f64, Option<usize>)>,
+    failed: Vec<FailedBundle>,
 }
 
 impl Default for FakeHost {
@@ -183,6 +209,8 @@ impl FakeHost {
                 dsp_peak: 0.07 + PEAK_ABOVE,
                 xruns: 0,
             },
+            scan: None,
+            failed: Vec::new(),
         };
         // The prototype's reduced-motion start: one settled frame, so the first paint is not
         // a row of empty meters.
@@ -277,6 +305,33 @@ impl FakeHost {
             self.last_dsp_ms = now;
             self.stats.dsp_load = (6.0 + (self.rng.next() * 3.0).round()) as f32 / 100.0;
             self.stats.dsp_peak = self.stats.dsp_load + PEAK_ABOVE;
+        }
+        self.step_scan();
+    }
+
+    /// The simulated rescan, at the simulation's clock: the bundle it has reached told once,
+    /// and its end.
+    fn step_scan(&mut self) {
+        let Some((started, told)) = self.scan else {
+            return;
+        };
+        let at = ((self.now_ms - started) / FAKE_BUNDLE_MS).max(0.0) as usize;
+        if at >= FAKE_SCAN.len() {
+            self.scan = None;
+            let name = FAKE_SCAN[FAKE_SCAN.len() - 1];
+            self.failed = vec![FailedBundle {
+                path: PathBuf::from("/usr/lib64/vst3").join(name),
+                name: name.to_string(),
+                reason: FAKE_FAILURE.to_string(),
+            }];
+            self.events.push(HostEvent::PluginsRescanned);
+        } else if told != Some(at) {
+            self.scan = Some((started, Some(at)));
+            self.events.push(HostEvent::PluginScan(ScanProgress {
+                done: at,
+                total: FAKE_SCAN.len(),
+                describing: Some(FAKE_SCAN[at].to_string()),
+            }));
         }
     }
 }
@@ -394,8 +449,16 @@ impl Host for FakeHost {
         self.catalog.set_favorite(plugin_id, favorite);
     }
 
+    /// Starts the simulated scan, told at once; asked while it runs, it is that scan.
     fn rescan_plugins(&mut self) {
-        self.events.push(HostEvent::PluginsRescanned);
+        if self.scan.is_none() {
+            self.scan = Some((self.now_ms, None));
+            self.step_scan();
+        }
+    }
+
+    fn failed_plugins(&self) -> &[FailedBundle] {
+        &self.failed
     }
 
     /// Never: its meters are live, so the window draws (and polls) at its frame rate.
@@ -479,9 +542,45 @@ mod tests {
         let id = host.catalog().plugins[0].id.clone();
         host.set_favorite(&id, true);
         assert!(host.catalog().favorites.contains(&id));
-        host.rescan_plugins();
-        assert!(host.poll().contains(&HostEvent::PluginsRescanned));
         assert!(host.problems().is_empty() && host.next_poll().is_none());
+    }
+
+    #[test]
+    fn a_rescan_walks_a_simulated_scan_in_order_and_ends_with_one_failure() {
+        let mut host = FakeHost::with_seed(9);
+        let _ = host.poll();
+        assert!(
+            host.failed_plugins().is_empty(),
+            "nothing failed before a rescan"
+        );
+        host.rescan_plugins();
+        let mut told = Vec::new();
+        let mut ended = 0;
+        for _ in 0..FAKE_SCAN.len() + 2 {
+            if host.scan.is_some() {
+                host.rescan_plugins(); // asked again while it runs: the same scan
+            }
+            for event in std::mem::take(&mut host.events) {
+                match event {
+                    HostEvent::PluginScan(progress) => {
+                        assert_eq!(ended, 0, "no progress after the end");
+                        told.push(progress);
+                    }
+                    HostEvent::PluginsRescanned => ended += 1,
+                    _ => {}
+                }
+            }
+            host.advance(FAKE_BUNDLE_MS);
+        }
+        assert_eq!(ended, 1);
+        let done: Vec<usize> = told.iter().map(|p| p.done).collect();
+        assert_eq!(done, [0, 1, 2, 3, 4, 5]);
+        assert!(told.iter().all(|p| p.total == FAKE_SCAN.len()));
+        assert_eq!(told[0].describing.as_deref(), Some(FAKE_SCAN[0]));
+        let failed = host.failed_plugins();
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0].name, "Old Tape Echo.vst3");
+        assert!(failed[0].reason.ends_with("(menu, Rescan plugins)"));
     }
 
     #[test]

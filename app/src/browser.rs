@@ -4,7 +4,15 @@
 //! then the type), Up and Down pick a row and Enter adds it. With the field empty, the nav
 //! picks the list: Favorites, Recent and All plugins with their counts, then each Type and
 //! each Maker; All is grouped A to Z. A row's star toggles the favourite; a press on the row
-//! adds it. The footer says where it goes: "Adds to <strip>, slot N".
+//! adds it. The footer says where it goes: "Adds to <strip>, slot N", and at its right, while
+//! a plugin scan runs, how far it is ("Scanning plugins · 3 of 40 · Pro-Q 3.vst3"); a list
+//! the scan may still fill says it is looking.
+//!
+//! **Failed bundles.** When the last scan could not read a bundle, the nav has a Failed entry
+//! after All plugins, with its count; it lists each bundle by name with why, the whole reason
+//! on hover, under a note that says what to do (fix or remove it; Rescan plugins tries it
+//! again). A failed row has no star, takes no press and is never in a search: nothing in it
+//! can be added.
 //!
 //! **A real catalog has hundreds of plugins.** The list and the nav are kept from frame to
 //! frame ([`Listing`]) and built again only when the query, the filter or the catalog
@@ -23,7 +31,7 @@ use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{
     Align2, EventFilter, Id, Key, Rect, Response, ScrollArea, Sense, Stroke, Ui, Vec2, pos2, vec2,
 };
-use vixmix_host::Host;
+use vixmix_host::{FailedBundle, Host, ScanProgress};
 use vixmix_model::{Command, PluginRef, Strip};
 
 use crate::icons;
@@ -43,6 +51,8 @@ pub enum Filter {
     Kind(String),
     /// A maker.
     Vendor(String),
+    /// The bundles the last scan could not read.
+    Failed,
 }
 
 /// The open browser.
@@ -184,6 +194,27 @@ fn row_at(host: &dyn Host, index: usize) -> Option<Row<'_>> {
     })
 }
 
+/// What the window says of a running plugin scan: "Scanning plugins · 3 of 40 · Pro-Q 3.vst3"
+/// while it describes the third of forty bundles, its count between them, and only "Scanning
+/// plugins" while it walks the folders.
+pub fn scan_words(progress: &ScanProgress) -> String {
+    match (&progress.describing, progress.total) {
+        (_, 0) => "Scanning plugins".to_string(),
+        (Some(bundle), total) => format!(
+            "Scanning plugins \u{b7} {} of {total} \u{b7} {bundle}",
+            (progress.done + 1).min(total)
+        ),
+        (None, total) => format!("Scanning plugins \u{b7} {} of {total}", progress.done),
+    }
+}
+
+/// What the Failed list says above its rows.
+pub const FAILED_NOTE: &str = "These bundles could not be read, so none of their plugins can be added. Fix or remove each; Rescan plugins (menu) tries them again.";
+
+/// What an empty list says while a plugin scan may still fill it.
+pub const STILL_SCANNING: &str =
+    "The plugin scan is still looking: what it finds is listed here when it ends.";
+
 /// The list for `query` and `filter`, as indexes into the catalog's plugins: a query
 /// searches everything, whatever the filter, ranked (name starts with it, name contains it,
 /// maker, type; each by name); otherwise the filter's plugins by name, Recent in its own
@@ -230,13 +261,16 @@ fn indexes(host: &dyn Host, query: &str, filter: &Filter) -> Vec<usize> {
         Filter::All => all.collect(),
         Filter::Kind(kind) => all.filter(|&i| plugins[i].kind.label() == kind).collect(),
         Filter::Vendor(vendor) => all.filter(|&i| plugins[i].vendor == *vendor).collect(),
+        // Not plugins: drawn from the host's failed bundles.
+        Filter::Failed => return Vec::new(),
     };
     list.sort_by_cached_key(|&i| plugins[i].name.to_lowercase());
     list
 }
 
-/// The nav's entries: Favorites, Recent, All plugins; then each type the catalog has, in
-/// the prototype's order; then each maker by name. Each with its count.
+/// The nav's entries: Favorites, Recent, All plugins, and Failed when the last scan could not
+/// read a bundle; then each type the catalog has, in the prototype's order; then each maker
+/// by name. Each with its count.
 pub fn nav(host: &dyn Host) -> Vec<(Filter, String, usize)> {
     let catalog = host.catalog();
     let plugins = &catalog.plugins;
@@ -260,6 +294,10 @@ pub fn nav(host: &dyn Host) -> Vec<(Filter, String, usize)> {
         ),
         (Filter::All, "All plugins".to_string(), plugins.len()),
     ];
+    let failed = host.failed_plugins().len();
+    if failed > 0 {
+        out.push((Filter::Failed, "Failed".to_string(), failed));
+    }
     let mut kinds: Vec<_> = plugins.iter().map(|p| p.kind).collect();
     kinds.sort();
     kinds.dedup();
@@ -360,6 +398,11 @@ pub fn show(ui: &mut Ui, browser: &mut Browser, cx: &mut PopCx<'_>) -> Outcome {
         browser.rewind = true;
     }
 
+    // A rescan that read every bundle takes the Failed entry away, and its list with it.
+    if browser.filter == Filter::Failed && host.failed_plugins().is_empty() {
+        browser.filter = Filter::All;
+        browser.rewind = true;
+    }
     let listing = listing(browser, host);
     let list = &listing.rows;
     let mut outcome = Outcome::Stay;
@@ -436,9 +479,17 @@ pub fn show(ui: &mut Ui, browser: &mut Browser, cx: &mut PopCx<'_>) -> Outcome {
     let follow = std::mem::take(&mut browser.follow);
     let rewind = std::mem::take(&mut browser.rewind) || fresh;
     let mut held_row = None;
+    let failed_list = browser.filter == Filter::Failed && browser.query.trim().is_empty();
     column("browser list", rewind).show(&mut child, |ui| {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
-        if list.is_empty() {
+        if failed_list {
+            note(ui, FAILED_NOTE);
+            for bundle in host.failed_plugins() {
+                failed_row(ui, bundle);
+            }
+        } else if list.is_empty() && cx.scan.is_some() {
+            note(ui, STILL_SCANNING);
+        } else if list.is_empty() {
             let text = format!(
                 "No installed plugin matches \u{201c}{}\u{201d}.",
                 browser.query.trim()
@@ -511,7 +562,24 @@ pub fn show(ui: &mut Ui, browser: &mut Browser, cx: &mut PopCx<'_>) -> Outcome {
         },
         Strip::Mix(mix) => (mix.name(), setup.mix(mix).chain.len()),
     };
-    footer(&painter, foot, name, len + 1);
+    let said = footer(&painter, foot, name, len + 1);
+    if let Some(scan) = cx.scan {
+        let right = foot.right() - pop::FOOT_PAD_LEFT;
+        let left = said + pop::PLUGIN_GAP * 2.0;
+        let line = strip::truncated(
+            &painter,
+            &scan_words(scan),
+            font::sans(font::SMALL),
+            colour::FAINT,
+            right - left,
+        );
+        strip::place(
+            &painter,
+            line,
+            Align2::RIGHT_CENTER,
+            pos2(right, foot.center().y + size::HAIRLINE_INSET),
+        );
+    }
 
     if let Some(row) = add {
         cx.out.push(Intent::Apply(Command::AddInsert {
@@ -545,8 +613,8 @@ fn reach(ui: &Ui) -> Rect {
     ui.clip_rect().expand2(vec2(0.0, pop::LIST_REACH))
 }
 
-/// "Adds to <strip>, slot N".
-fn footer(painter: &egui::Painter, rect: Rect, name: &str, slot: usize) {
+/// "Adds to <strip>, slot N"; returns where it ends.
+fn footer(painter: &egui::Painter, rect: Rect, name: &str, slot: usize) -> f32 {
     let mut job = LayoutJob::default();
     let plain = TextFormat {
         font_id: font::sans(font::SMALL),
@@ -566,6 +634,7 @@ fn footer(painter: &egui::Painter, rect: Rect, name: &str, slot: usize) {
     job.append(&format!(", slot {slot}"), 0.0, plain);
     job.wrap = TextWrapping::no_max_width();
     let galley = painter.layout_job(job);
+    let end = rect.left() + pop::FOOT_PAD_LEFT + galley.size().x;
     strip::place(
         painter,
         galley,
@@ -575,6 +644,7 @@ fn footer(painter: &egui::Painter, rect: Rect, name: &str, slot: usize) {
             rect.center().y + size::HAIRLINE_INSET,
         ),
     );
+    end
 }
 
 /// A nav heading (`.nav-h`), drawn when it is within `reach`.
@@ -757,6 +827,63 @@ fn highlighted(
     }
     job.wrap = TextWrapping::truncate_at_width(width.max(0.0));
     painter.layout_job(job)
+}
+
+/// A note at the top of the list, wrapped to its width.
+fn note(ui: &mut Ui, text: &str) {
+    let painter = ui.painter().clone();
+    let [pad_x, pad_y] = pop::EMPTY_PAD;
+    let width = ui.available_width() - 2.0 * pad_x;
+    let galley = painter.layout(
+        text.to_string(),
+        font::sans(font::BODY),
+        colour::DIM,
+        width.max(0.0),
+    );
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), galley.size().y + pad_y),
+        Sense::hover(),
+    );
+    strip::place(
+        &painter,
+        galley,
+        Align2::LEFT_TOP,
+        pos2(rect.left() + pad_x, rect.top() + pad_y / 2.0),
+    );
+}
+
+/// A bundle that failed (`.br-row`, but with no star and no press): its name, and why, cut
+/// to the row; the whole reason on hover.
+fn failed_row(ui: &mut Ui, bundle: &FailedBundle) {
+    let (rect, _) =
+        ui.allocate_exact_size(vec2(ui.available_width(), pop::PLUGIN_ROW), Sense::hover());
+    let response = ui
+        .interact(rect, Id::new(("failed", &bundle.path)), Sense::hover())
+        .on_hover_text(&bundle.reason);
+    let painter = ui.painter();
+    if response.hovered() {
+        painter.rect_filled(rect, size::CORNER, colour::CTL);
+    }
+    let y = rect.center().y;
+    let left = rect.left() + pop::PLUGIN_PAD_X + pop::STAR_COLUMN + pop::PLUGIN_GAP;
+    let right = rect.right() - pop::PLUGIN_PAD_X;
+    let reason_left = right - pop::KIND_COLUMN - pop::PLUGIN_GAP - pop::VENDOR_COLUMN;
+    let name = strip::truncated(
+        painter,
+        &bundle.name,
+        font::sans(font::BODY),
+        colour::DIM,
+        reason_left - pop::PLUGIN_GAP - left,
+    );
+    strip::place(painter, name, Align2::LEFT_CENTER, pos2(left, y));
+    let reason = strip::truncated(
+        painter,
+        &bundle.reason,
+        font::sans(font::COLUMN),
+        colour::FAINT,
+        right - reason_left,
+    );
+    strip::place(painter, reason, Align2::LEFT_CENTER, pos2(reason_left, y));
 }
 
 /// The empty list's message.

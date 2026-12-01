@@ -40,7 +40,7 @@ close. Its tests also take `vixmix-plugins`, because their
 | `well.rs` | the FX well: MON and MST, the slots with their square, gear and bin, the mark of a slot playing as a pass-through, the slot keys, "+ Add plugin", the scrolling list |
 | `drag.rs` | an insert dragged within or between strips: where it lands, the drop line and outline, the ghost, the command a drop sends |
 | `popover.rs` | the popovers: the source panel, the output panel, the add-channel menu, the menu and the preferences; where a popover goes |
-| `browser.rs` | the plugin browser: the search, the nav and its counts, the list grouped A to Z, stars, the footer; the list and the nav kept between frames, and only the rows in view drawn |
+| `browser.rs` | the plugin browser: the search, the nav and its counts, the list grouped A to Z, stars, the footer with a running plugin scan's progress, the bundles that failed; the list and the nav kept between frames, and only the rows in view drawn |
 | `toast.rs` | the toast line, and the Undo command a toast carries |
 | `editors.rs` | the plugin editor windows, made by an `Opener` and driven through `EditorWindow` (winit's in the app, a fake in the tests): open, resize, close through the host, titles |
 | `desktop.rs` | what the desktop knows a window by: the Wayland app id and the X11 class that tie it to the desktop entry, and the launcher's activation token, read once and taken out of the environment; bringing the window forward when a second start asks (`Forward`, over the `Front` a window offers) |
@@ -272,7 +272,7 @@ from the launcher against the mixer that plays (handoff 09 step 9 holds the by-h
 `Running::frame`, while the window can be seen ([Pacing](#pacing)), in order: the host's
 events (polled through `control::poll`, which tells the control socket's followers when the
 setup changed; then `Shell::events`: the backend's state, a toast, a removal with its Undo, a
-finished rescan, an editor the host closed); the host's
+plugin scan's progress and its end, an editor the host closed); the host's
 meters into the window's `Meters`; the open editors served (`EditorWindows::tick`); then egui
 runs `ui::draw`, which reads the host and the shell and returns the frame's `Intent`s;
 `Shell::dispatch` carries them out against the host; the editors it queued open in windows of
@@ -305,8 +305,12 @@ what the user just did was noise. A star goes to
 
 **`Shell::events`** takes what one poll of the host reported: the backend's state (the
 banner), a `Toast` (8 s; it says what to do), a `Removed { message, undo }` (the host's words
-with Undo, [Toasts and Undo](#toasts-and-undo)), `PluginsRescanned` (an open browser lists
-what it found; nothing is said), `EditorClosed`. The setup, the apps, the devices and the
+with Undo, [Toasts and Undo](#toasts-and-undo)), `PluginScan(progress)` (kept as
+`Shell::scan`, which the browser's footer, or the header while the browser is shut, shows),
+`PluginsRescanned` (the scan's line goes, and an open browser lists what it found; nothing is
+said), `EditorClosed`. The scan runs beside the window, so these are news like any other: each
+makes a frame, at most ten a second, and the host asks to be polled every 100 ms while a scan
+runs, so a hidden window hears its end too. The setup, the apps, the devices and the
 inserts playing as pass-throughs the next frame reads from the host.
 
 **One clock.** The window's clock counts seconds from when it opened (`Running::opened`). Each
@@ -314,8 +318,7 @@ frame gives it to egui as the input's time (egui-winit's own clock starts with i
 `Shell::now` is the frame's; and each poll of the host passes it to `Shell::events` as the
 moment the messages came, and they are stamped with it. A message shows for its whole time
 from when it arrived, however long the last frame was before it: the window draws nothing
-while the mixer is idle or the daemon is gone, and `Host::rescan_plugins` holds the window's
-thread while it describes new bundles.
+while the mixer is idle or the daemon is gone.
 
 ## Pacing
 
@@ -541,8 +544,12 @@ them. `paint_filled` fills a closed run as a fan from its centre (the browser's 
   percentage is the average (`ui::dsp_percent`), a whole percent from 1 % up and past 100 %,
   `0%` only for none and tenths below 1 % (`0.4%`), in the mute colour while the peak is over
   100 %; the rate drops a needless decimal (`48`, `44.1`), and every number is a dash until
-  the host reports a rate, with no tick. No in-app window buttons: the desktop draws the
-  window's decorations.
+  the host reports a rate, with no tick. While a plugin scan runs and the browser is shut, a
+  quiet line at the header's right, sans 11.5 in the faint colour, says how far it is
+  (`browser::scan_words`: "Scanning plugins · 3 of 40 · Pro-Q 3.vst3", the count alone between
+  bundles, "Scanning plugins" while it walks the folders), cut to the room between the display
+  and the edge and left out under 90 points; nothing else moves, and it goes when the scan
+  ends. No in-app window buttons: the desktop draws the window's decorations.
 - **The banner**, the host's `BackendState::banner()` when it has one, a hairline in the
   mute colour round it: "No audio backend on this platform" on Windows; on Linux PipeWire's
   refusal (`Absent`), the mixer connected but idle with what would drive it (`Idle`), or the
@@ -686,8 +693,9 @@ appearance that is the frame after the unseen one, whose disabled rows cannot ho
 - **The add-channel menu** (180 wide), beside the add column: App channel, Hardware input
   (`AddChannel { kind }`).
 - **The menu**, under the menu button: Preferences, and Rescan plugins
-  (`Host::rescan_plugins`, the menu closing; the toast line shows only what the host says
-  about it, a plugin gone missing).
+  (`Host::rescan_plugins`, the menu closing; the scan runs beside the window, the header or the
+  browser saying how far it is, and the toast line shows only what the host says at its end,
+  a bundle that failed or a plugin gone missing).
 - **The preferences** (270 wide): the quantum asked of PipeWire as radios (128, 256, 512
   samples; `SetPrefs`), the extra plugin folders each with its bin, a field and Add for
   another (`SetPrefs` with the folder added or removed, the rest kept; a folder takes at most
@@ -718,8 +726,21 @@ order, and "Maker" with each maker by name, each with its count; All plugins is 
 A row's star toggles the favourite through `Host::set_favorite`, which keeps it (the starred
 star filled in the accent); a press on the row, or Enter, sends `AddInsert { strip, plugin,
 at: len }` (the plugin as the catalog names it: id, bundle, name) and closes the browser. The
-footer says where it goes: "Adds to **<strip>**, slot N". An empty list says "No installed
-plugin matches “…”."
+footer says where it goes: "Adds to **<strip>**, slot N", and at its right, while a plugin
+scan runs, how far it is in the header's words (faint, cut to the room left). An empty list
+says "No installed plugin matches “…”.", or, while a scan runs, "The plugin scan is still
+looking: what it finds is listed here when it ends." (`browser::STILL_SCANNING`), which is what
+a first start's browser shows before its first scan has ended.
+
+**Failed bundles.** When the host lists bundles the last scan could not read
+(`Host::failed_plugins`), the nav has "Failed" with their count after All plugins. Its list
+starts with a note, wrapped to the list (`browser::FAILED_NOTE`: "These bundles could not be
+read, so none of their plugins can be added. Fix or remove each; Rescan plugins (menu) tries
+them again."), then a row per bundle: no star, its file name in the dim colour where a name
+goes, and why in the faint colour across the maker and type columns, cut to the row, the whole
+reason (which ends with what to do) on hover. A row senses the pointer only: a press adds
+nothing and Enter has nothing to add; a search never lists a failed bundle. A rescan that read
+every bundle takes the entry away, and a browser left on Failed goes back to All plugins.
 
 **A real catalog has hundreds of plugins** (this machine's: 915 from 322 bundles), so the
 browser does not build its list every frame. The list (as indexes into the catalog's plugins)
@@ -793,7 +814,9 @@ The window codes against the `Host` trait as it is. What it lacked, the build ma
 request 10, round 1 built (handoff 09, [#11](https://github.com/thechimaeraproject/vix-mix/issues/11)):
 `Host::resize_editor(instance, size)`, which the editor windows call (§ Editor windows), and
 the bound on the extra plugin folders in the model (`Prefs::MAX_PLUGIN_DIRS`, which `SetPrefs`
-keeps and the preferences read).
+keeps and the preferences read). Change request 17
+([#16](https://github.com/thechimaeraproject/vix-mix/issues/16)) added what the scan beside
+the window needs: `HostEvent::PluginScan(ScanProgress)` and `Host::failed_plugins()`.
 
 ## The capture
 
@@ -816,6 +839,10 @@ It was retaken on 2026-11-10, when the DSP cell gained its peak tick (issue 25):
 at master first matched the old file byte for byte, and the new one differs from it in 16
 pixels alone, the tick (1 × 4 points at 2×) three percentage points of load (about a point on
 the 36-point bar) past the bar's fill, `FakeHost`'s peak above its load. Nothing else moved.
+
+With the scan's progress line and the browser's failed bundles built (2026-11-30, [#16](https://github.com/thechimaeraproject/vix-mix/issues/16)) the capture still
+matched the file byte for byte: neither shows until a scan runs or one has failed, and the
+capture's `FakeHost` never rescans.
 
 ## Verification
 
@@ -915,7 +942,15 @@ gesture sent, and what is in view is what the last frame painted whole inside it
   polled 20 s after the last frame shows, still shows 7 s on, and is gone after its 8 s),
   `a_rescan_that_holds_the_window_still_shows_the_hosts_warning_for_its_whole_time` (a rescan
   answered 5 s after the frame that asked shows the host's warning for its 8 s from the
-  answer).
+  answer);
+- the plugin scan: `a_rescan_says_how_far_it_is_in_the_header_or_the_open_browser_and_lists_what_failed`
+  (Rescan plugins from the menu: one line at the header's right, the right side of the
+  centre, reading `scan_words` of what the host told, " of 6 · " in it, no popover; the next
+  bundle moves it on; with the browser open the line is in its footer and not in the header;
+  at the end no line is left, Failed lists "Old Tape Echo.vst3" under its note with its reason,
+  a press on it sends nothing and the browser stays, and a search does not list it),
+  `an_empty_list_says_the_scan_is_still_looking` (a search that finds nothing says the scan is
+  still looking only while one runs).
 
 **The parts:**
 

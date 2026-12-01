@@ -38,6 +38,7 @@ a kit-managed Rust repository is laid out.
 | Quantum | Follow the graph; ask for 256 frames at 48 kHz through `node.latency`; preferences offer 128 and 512. | PipeWire decides the quantum; we ask, never force. |
 | Devices per mix | One. | v1 scope. |
 | Monitor and Master devices | Monitor always has a device; Master may have "No device" and is still a virtual source. | The prototype. |
+| Monitor's device on a first start | **Not picked: the banner asks for it** (2026-11-30, [#16](https://github.com/thechimaeraproject/vix-mix/issues/16)). | The user's decision: after a reinstall or an update the session's default output is likely to be one of Vix Mix's own devices (a channel's sink the desktop made its default), and Monitor started on it would play the mixer into itself; asking costs one pick, once. |
 | Licence | MIT. | The kit crates are MIT; the `vst3` and `pipewire` crates are MIT or Apache-2.0. The user can change it before the first public release. |
 | Linux machine | Fedora KDE on the NV3 once installed (the first real test); a VMware Fedora VM and WSL2 (a headless PipeWire) until then; CI on `ubuntu-latest` and `windows-latest`. | The user's answer. |
 | Windows | Out of scope for v1, but the workspace **builds and tests the headless crates and runs the window with a null backend on Windows**. | Windows is the development machine today, so the window lane can run there now; a cpal/WASAPI backend is a later lane. |

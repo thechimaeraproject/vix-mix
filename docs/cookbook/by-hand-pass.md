@@ -44,9 +44,21 @@ directories, then rescan (step 4).
 Start it from the KDE launcher ([install-on-fedora.md](install-on-fedora.md) step 6): type
 "Vix Mix" and press Enter.
 
-The window opens titled "Vix Mix". A first start scans every VST3 bundle before the window
-appears, which takes a while with many plugins; later starts reuse `~/.config/vix-mix/plugins.ron`
-and are quick. A release build keeps its setup in `~/.config/vix-mix/` (a debug build in
+The window opens titled "Vix Mix" at once, on a first start too: the plugin scan runs beside
+it. While the scan describes bundles, a quiet line at the header's right says how far it is
+("Scanning plugins · 12 of 340 · TDR Nova.vst3"), and the plugin browser, if you open it, says
+the same in its footer and that the scan is still looking where its list is empty; the line
+goes when the scan ends, and the browser then lists what it found. Later starts reuse
+`~/.config/vix-mix/plugins.ron` and describe only new or changed bundles, so the line shows
+briefly or not at all. The first start is the issue's own check
+([#16](https://github.com/thechimaeraproject/vix-mix/issues/16)), so time it once: move
+`plugins.ron` aside (`mv ~/.config/vix-mix/plugins.ron ~/plugins.ron.bak` with Vix Mix
+closed), start Vix Mix from the launcher, and note how long the window takes to appear (it
+should be as quick as a later start), how long the scan line stays with this machine's
+plugins, and whether anything in that time reads as a hang: the faders, mutes and menus answer
+while it runs, and the line moves on at least every minute (a bundle that never answers is
+stopped at 60 seconds and listed as failed). Then put your file back, or keep the new one.
+A release build keeps its setup in `~/.config/vix-mix/` (a debug build in
 `~/.config/vix-mix/profiles/dev/`). On a first start there is one channel, Mic, with no device,
 and neither mix has an output, so the banner says the mixer runs only while an app records
 "Vix Mix Master" and asks for an output for Monitor. `pw-cli ls Node | grep vix-mix` lists
@@ -78,8 +90,12 @@ channel is a node named after it: `pw-cli ls Node | grep vix-mix.ch` lists
 `vix-mix.ch5.system` and `vix-mix.ch6.voice-chat` (the numbers are the channels' ids, so they
 follow the order the channels were made). In Voice chat, mute the Master send, so the people in
 the call do not hear themselves come back. If a plugin you installed is missing, add its folder
-in the preferences and use the menu's Rescan plugins: it appears in the browser, and an insert
-that was waiting for it starts playing.
+in the preferences and use the menu's Rescan plugins: the window answers while it runs, the
+header (or the browser's footer) says how far it is, and when the line goes the plugin is in
+the browser, and an insert that was waiting for it starts playing. A bundle the scan could not
+read is under Failed in the browser's nav, with why and what to do (a bridged Windows plugin
+that cannot reach its licence service is the likely one); its rows add nothing, and Rescan
+plugins tries it again once it is fixed.
 
 ## 5. A mic through a plugin to the headphones
 

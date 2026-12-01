@@ -229,6 +229,37 @@ here.
     `desktop-file-validate` passes the entry. Still to do by hand on Fedora: the by-hand
     pass's step 13, five logouts and logins at once with Start at login ticked, the mixer up
     after each; until then the wait is unproven on a real login.
+11. **The plugin scan beside the window**
+   ([#16](https://github.com/thechimaeraproject/vix-mix/issues/16)): `vixmix-plugins`
+   ([reference/plugins.md](../reference/plugins.md) § The scan beside the window), the host's
+   boot and every poll ([reference/host.md](../reference/host.md) § Boot and § The plugin
+   scan) and the window's header and browser ([reference/app.md](../reference/app.md)
+   § What a frame draws and § The plugin browser). A first start, or one after many plugins
+   were installed, showed nothing until every new bundle was described, one child process at a
+   time; the menu's Rescan plugins froze the window as long; and a bundle that failed was a
+   toast and a log line only (#26's Check asked for it in the plugin list). Built 2026-11-30
+   (change request 17): boot loads the catalog `plugins.ron` kept and goes on to the
+   instances, the engine and the backend while a `PluginScan` runs; with the app's child
+   processes the walk and each child's wait run on the scan's own thread, which runs no plugin
+   code, and an in-process scan (the fallback, the tests) runs a bundle a poll on the UI thread,
+   where loading a module belongs. Its progress crosses in a slot (latest wins) and its outcome
+   once, through a channel of one. While it runs an insert whose plugin cannot be made passes
+   audio through and its slot says the scan may still find it; at its end the catalog is the
+   new one, every insert that failed is tried again (one the scan found plays, one it did not
+   is called missing once), and `PluginsRescanned` is reported. The window says how far it is
+   (`HostEvent::PluginScan`, at most ten a second): in the browser's footer, or at the header's
+   right while the browser is shut ("Scanning plugins · 3 of 40 · Pro-Q 3.vst3"). The browser's
+   nav has Failed, listing each bundle the record keeps as failed with why and a note that
+   Rescan plugins tries it again; nothing in it can be added. Rescan plugins during a start's
+   scan follows it once; during a rescan it is that rescan; a plugin folder changed in
+   Preferences waits for the next scan. A quit stops the scan first: its child is killed with
+   its process group (the test with a plugin that never loads quits in well under a second),
+   and what it described is kept. The look gate's capture is byte for byte the reference.
+   Still to do by hand on Fedora: the issue's own Check, [by-hand-pass.md](../cookbook/by-hand-pass.md)
+   step 1 — how long a first start (no `plugins.ron`) takes to show the window with the
+   machine's plugins, and whether the wait for the scan reads as a hang; and a Rescan plugins
+   with the yabridge plugins, the window answering throughout, the Failed entry naming Saturation
+   Knob if it still aborts.
 
 ## Open going in
 
@@ -321,13 +352,19 @@ here.
    install-on-fedora.md step 6). Check: `rpm -qla | grep -F .vst3/ | cut -d/ -f1-5 | sort -u`
    names bundles under `/usr/lib64/vst3`, and their plugins appear in the browser with no folder
    added.
-7. **The first start.** ([#16](https://github.com/thechimaeraproject/vix-mix/issues/16)) The
-   scan of every VST3 bundle runs before the window opens, with nothing on screen
-   ([reference/host.md](../reference/host.md) § Boot, step 2), and Monitor's device is not
-   picked on a first start (the banner asks). Check: how long the first start takes with the
-   machine's plugins and whether the wait reads as a hang; whether Monitor should start on the
-   default output. Both are the user's call; a progress display needs the scan off the window's
-   first frame (`vixmix-host` and the app).
+7. ~~**The first start.**~~ **Fixed 2026-11-30**
+   ([#16](https://github.com/thechimaeraproject/vix-mix/issues/16), step 11): the scan runs
+   beside the window, which opens at once and says how far it is, and the browser lists the
+   bundles that failed. Monitor's device on a first start stays as it is, by the user's
+   decision of 2026-11-30: the banner asks for it, because after a reinstall or an update the
+   session's default output is likely to be one of Vix Mix's own devices, and Monitor picked
+   from it would play the mixer into itself ([charter.md](../charter.md) § Decisions). Still to
+   do by hand on Fedora: step 11's. Was: the scan of every VST3 bundle ran before the window
+   opened, with nothing on screen, and Monitor's device was not picked on a first start (the
+   banner asks). Check: how long the first start takes with the machine's plugins and whether
+   the wait reads as a hang; whether Monitor should start on the default output. Both were the
+   user's call; a progress display needed the scan off the window's first frame (`vixmix-host`
+   and the app).
 8. ~~**What the window shows for the backend's states.**~~ **Held 2026-11-10** for the states
    the user's pass met (each said what to do); the gap already known is item 4. The banner says
    the backend's state (PipeWire's refusal, the mixer idle with what would drive it, the daemon gone), the host's

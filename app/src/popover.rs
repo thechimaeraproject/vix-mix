@@ -186,6 +186,8 @@ pub struct PopCx<'a> {
     pub keyboard: bool,
     /// What Preferences shows for starting at login.
     pub login: &'a Login,
+    /// How far the plugin scan that runs is: the browser's footer says so.
+    pub scan: Option<&'a vixmix_host::ScanProgress>,
 }
 
 /// Where a popover of `size` goes: below `anchor` (its left edges lined up) or beside it

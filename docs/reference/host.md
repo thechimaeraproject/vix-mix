@@ -19,7 +19,7 @@ handles for editors.
 | boot and shutdown order, acting on `Applied`, the debounced save, moving an unreadable file aside | the model: what a command means and what it changed ([model.md](model.md)) |
 | choosing the backend, deriving its graph from the setup, routing every app as it appears, the state the banner shows | the backend: the streams, the rings, the routing writes ([pipewire.md](pipewire.md)); the engine: the tick ([engine.md](engine.md)) |
 | when instances are made, kept for an undo and retired; capturing their state before a save | the plugins crate: how ([plugins.md](plugins.md)) |
-| when to scan, the favourites and recent it keeps in `plugins.ron` | the plugins crate: the scan and its cache |
+| when to scan, what a scan's end does (the catalog swapped, inserts tried again, `plugins.ron` written), how often the window hears of it, the favourites and recent it keeps in `plugins.ron` | the plugins crate: the scan, its thread and its cache |
 | `FakeHost`, the window's fixture | the window: drawing all of it ([app.md](app.md)) |
 
 ## The trait
@@ -42,6 +42,7 @@ pub trait Host {
     fn problems(&self) -> &[InsertProblem];
     fn set_favorite(&mut self, plugin_id: &str, favorite: bool);
     fn rescan_plugins(&mut self);
+    fn failed_plugins(&self) -> &[FailedBundle] { &[] }
     fn next_poll(&self) -> Option<Duration>;
 }
 ```
@@ -49,7 +50,12 @@ pub trait Host {
 `HostEvent`: `SetupChanged`, `Toast(String)` (a message that says what to do: an unreadable
 file, a plugin that cannot be made, a state that did not load, scan failures, Monitor's device
 gone), `Apps`, `Devices`, `Backend(BackendState)` (the first poll always reports it),
-`PluginsRescanned`, `EditorClosed(InstanceId)`, `Problems(Vec<InsertProblem>)` (the inserts
+`PluginScan(ScanProgress)` (a plugin scan is describing bundles: `done`, `total` and the bundle
+`describing` now, the plugins crate's type, re-exported; at most every `SCAN_PROGRESS_EVERY`,
+100 ms, and only once the scan describes a bundle, so a start that reuses its whole record says
+nothing until it ends), `PluginsRescanned` (a scan ended, the start's or a rescan, and always
+after its last `PluginScan`: the catalog and `failed_plugins()` are new),
+`EditorClosed(InstanceId)`, `Problems(Vec<InsertProblem>)` (the inserts
 playing as pass-throughs changed; `problems()` lists them, each with its strip, instance,
 plugin id and a message that ends with the fix), and `Removed { message, undo }`: a channel or
 an insert was removed, the window shows `message` ("Removed channel Music", "Removed Pro-Q 3
@@ -78,7 +84,11 @@ sizes in a row.
 
 `next_poll` is how long the window may wait before it polls again although nothing happened on
 its side: `None` when the host waits for nothing. `set_favorite` stars a plugin and keeps it;
-`rescan_plugins` is the menu's Rescan plugins.
+`rescan_plugins` is the menu's Rescan plugins, which starts a scan beside the window and
+returns at once (§ The plugin scan). `failed_plugins()` lists the bundles the last scan could
+not describe (`FailedBundle { path, name, reason }`, the plugins crate's, re-exported: the
+reason without the path, ending with what to do), for the browser to show as failed; it has a
+default (none), so a `Host` of a test need not name it (change request 17).
 
 ## `RealHost`
 
@@ -102,27 +112,55 @@ In this order:
 
 1. `setup.ron` and `plugins.ron` are read (an unreadable file is a toast and the default; an
    unreadable `setup.ron` is moved aside at the first save), and the scan's record
-   (`ScanCache::load`).
-2. The plugins are rescanned against the record: only a new or changed bundle is described,
-   as `plugin_scan` says (`rescan_with`; the app's loads each bundle without a readable
-   `moduleinfo.json` in a child process, one at a time, so a plugin that aborts or hangs while
-   it loads fails alone and the scan goes on). `plugins.ron` is written only when the scan
-   described something or a bundle went, so a start that learned nothing writes nothing. Scan
-   failures are logged and make one toast that names the first two and counts the rest. The
-   scan runs on the UI thread before the window opens (the kit's thread table); a first start
-   with many plugins takes a while, and later starts reuse the record. The menu's Rescan
-   plugins scans the same way.
+   (`ScanCache::load`), whose failed bundles are `failed_plugins()` from the start.
+2. A plugin scan starts beside the window (§ The plugin scan) and boot goes on without waiting
+   for it: the catalog is the one `plugins.ron` kept until the scan ends.
 3. The engine is made (48 kHz until the backend says, `MAX_QUANTUM`), the rack and the
-   instances; `Instances::sync` makes every insert's instance with its stored state (a plugin
-   the catalog lacks is said once and its insert passes audio through, Vix's rule); the engine
-   is prepared, so it has a graph before any tick asks.
+   instances; `Instances::sync` makes every insert's instance with its stored state from that
+   catalog, so a setup whose plugins are all in it sounds from the first cycle as before. An
+   insert that cannot be made passes audio through (Vix's rule) and, while the scan runs, is
+   not called missing: its slot says the scan under way may find it, and it is said once,
+   when the scan has ended without it. The engine is prepared, so it has a graph before any
+   tick asks.
 4. The backend starts with the setup's graph. On Linux with `System`, `vixmix_pipewire::Backend`
    is connected as `app_name`, asking for the setup's quantum, and kept for the whole run; if
    PipeWire refuses, the null backend runs with "No audio backend: " and the refusal, and
    PipeWire is asked again every 5 seconds. On any other platform `System` is the null backend
    with `NO_BACKEND`; `Null` says "Started without an audio backend: the mixer runs silent".
 
-Booting writes nothing but `plugins.ron`, and that only when the scan learned something.
+Booting writes nothing; the scan's end writes `plugins.ron`, and that only when it learned
+something.
+
+### The plugin scan
+
+A start and the menu's Rescan plugins scan the same way, beside the window: the plugins
+crate's `PluginScan` over the folders (`plugin_dirs`, else the standard places and the
+preferences' extras, taken when the scan starts) against the record (a rescan's with its
+failures forgotten, so each is tried again), describing as `plugin_scan` says. With the app's
+`InChild` the walk and every child wait on the scan's own thread, which runs no plugin code;
+with `InProcess` the scan runs on this thread a bundle a poll, since a plugin's module is
+loaded only on the UI thread ([plugins.md](plugins.md) § The scan beside the window). The
+instances hold for it (`Instances::hold_for_scan`): an insert that cannot be made waits, its
+`problems()` message is "<name> is not in the plugin list yet: the plugin scan under way may
+find it…", and nothing calls it missing.
+
+Each poll looks at the scan (§ Every poll). While it describes a bundle the window is told how
+far it is (`PluginScan`, at most every 100 ms), and `next_poll` is at most 100 ms, so a hidden
+window still hears its end. At its end: the scan's numbers are logged; its failures make one
+toast that names the first two and counts the rest (a start says a failure it kept again, as
+before); the stars and recent picks made while it ran are kept over the scan's; `plugins.ron`
+is written when it described something, a bundle went, or it was a rescan; the catalog, the
+record and `failed_plugins()` are the new ones; every insert that failed is tried again
+(`retry_failed`), so one the scan found is made and plays, and one it did not is said now,
+once; the engine is prepared; and `PluginsRescanned` is reported, after every `PluginScan`.
+
+While a scan runs: Rescan plugins during a start's scan (which keeps failures) runs once that
+one ends, however often it was asked; during a rescan it is that rescan, and nothing more
+runs. A plugin folder changed in Preferences leaves the running scan alone: it walks the
+folders it started with, and the next scan (Rescan plugins, or the next start) walks the new
+ones, as when no scan runs. A quit stops it (§ Shutdown). `finish_plugin_scan()` waits for the
+running scan (and one asked while it ran) and takes in its end as a poll would, for a test or a
+tool; `scanning()` says whether one runs. The window never waits.
 
 ### Acting on a command
 
@@ -194,6 +232,9 @@ is as high, or once the peak has been held 1 s, so the peak falls to the newest 
 window in which no frame ran (the engine idle) reads zero and the peak falls after its hold; a
 new rate, or counters that went back, begin the window again with what shows kept until it
 ends; no rate, or no frames, divides by nothing.
+Then the plugin scan is looked at: its end is taken in (§ The plugin scan), or, while it
+describes a bundle and 100 ms have passed since the window was last told, how far it is is
+reported as `PluginScan`.
 Then `Engine::reap` and `Instances::reap`; `Instances::tick` (an editor's edit goes to its
 processor and makes the autosave due; a dirty plugin is `SetupChanged` and due;
 `IoChanged(instance)` calls `Engine::set_up_again(instance)`); the instances kept for an undo
@@ -222,7 +263,7 @@ rate, the last cycle's quantum and the xruns the backend counted, with the load 
 average and held peak as `dsp_load` and `dsp_peak`.
 
 `next_poll()` on `RealHost` is the earliest of: the autosave's due time, the first kept
-instance's end, 50 ms while an editor is open or an instance is still retiring, 50 ms while
+instance's end, 100 ms while a plugin scan runs, 50 ms while an editor is open or an instance is still retiring, 50 ms while
 PipeWire is kept (its news comes by itself), and the next ask on Linux when PipeWire refused.
 On the null backend with nothing pending it is `None`, so the window can idle.
 
@@ -235,8 +276,12 @@ again.
 
 ### Shutdown
 
-Dropping `RealHost` shuts down in this order: every editor closes (before its window and its
-instance go); every app the host routed to a channel is routed home and the backend leaves
+Dropping `RealHost` shuts down in this order: a plugin scan still running stops first
+(`PluginScan::stop`: its thread sees the flag within a few milliseconds and kills the child it
+waits for with its process group, so a quit waits out no plugin's timeout and leaves no child
+behind), and what it described is kept in `plugins.ron` with the old record of every bundle it
+did not reach, so the next start goes on from there (the bundle it was describing is described
+again then); every editor closes (before its window and its instance go); every app the host routed to a channel is routed home and the backend leaves
 (`Backend::disconnect` writes those routings and waits for the daemon's roundtrip first, change
 request 8), so no tick runs again; the final save, if anything changed, while every plugin is
 still live to give its state; an empty graph is prepared, so every lent instance comes home on
@@ -246,7 +291,8 @@ kit's [vst3-host.md](https://github.com/thechimaeraproject/chimaeraproject-kit/b
 and when `SIGTERM`, `SIGINT` or `SIGHUP` asks ([app.md](app.md) § The shell); a process ended
 any other way (`SIGKILL`, a crash) runs none of this.
 
-For tests, `config_dir()`, `backend()`, `engine()`, `is_live(instance)` and
+For tests, `config_dir()`, `backend()`, `engine()`, `is_live(instance)`, `scanning()`,
+`finish_plugin_scan()` and
 `null_input(index)` (the null backend's input for a channel, which every later poll plays)
 read and feed it from outside, and `set_param(instance, param, value)` moves a plugin's
 parameter as the mixer's own control would (`Instances::set_param`: the controller shows it,
@@ -265,8 +311,13 @@ into it times its own level (Monitor reads the Master sum while previewing). The
 seeded xorshift, so a seed gives the same signal every run; `advance(ms)` steps it a 60 Hz
 frame at a time and `poll` advances to the wall clock. DSP load reads 6–9 %, as the
 prototype's, and its peak three points above it, so the header shows its peak tick. It hands
-out the same `Removed { message, undo }` as `RealHost`, stars plugins in its catalog, answers a
-rescan with `PluginsRescanned`, has no problems, and `next_poll` is
+out the same `Removed { message, undo }` as `RealHost`, stars plugins in its catalog, has no
+problems, and lists no failed bundle until its first rescan. Its rescan walks a simulated scan
+on its own clock: `FAKE_SCAN`'s six bundles, one every `FAKE_BUNDLE_MS` (450 ms), each told as
+`PluginScan` when it is reached, then `PluginsRescanned` with the last, "Old Tape Echo.vst3",
+failed (a crash, in a real scan's words); asked again while it runs, it is that scan. So
+`--fake` shows the progress and the browser's failed row by hand, a test steps it with
+`advance`, and the look gate's capture, which never rescans, is unchanged. `next_poll` is
 `None` (its meters are live, so the window draws at its frame rate). It never writes a file,
 `open_editor` answers `HostError::Simulated`, and `resize_editor` does nothing.
 
@@ -313,7 +364,9 @@ rescan with `PluginsRescanned`, has no problems, and `next_poll` is
   backend with the example's apps and devices; meters move, a muted send and a muted mix read
   zero, the same seed gives the same frames; previewing shows the Master sum on Monitor; a
   removal hands out the undo that puts it back; the DSP load reads 6 to 9 % with its peak
-  three points above.
+  three points above; a rescan walks the simulated scan in order, is not started twice, ends
+  with `PluginsRescanned` and lists one failed bundle
+  (`a_rescan_walks_a_simulated_scan_in_order_and_ends_with_one_failure`).
 - **`tests/null_backend.rs`**, every platform, with `vixmix-plugins`' test plugin
   (`tests/common/mod.rs` lays it out as an installed bundle): a constant through the test
   plugin at gain 0.25 on a channel with MON on and MST off reads 0.2 on the Monitor send and mix
@@ -333,7 +386,26 @@ rescan with `PluginsRescanned`, has no problems, and `next_poll` is
   a child command that cannot start, the test plugin (which must be loaded) is a toast naming
   it and the command and the catalog is empty; the next boot, with `vixmix-plugins`' test child
   (`examples/scan_bundle.rs`), loads it there and finds it
-  (`the_boot_options_scan_loads_each_plugin_in_the_child_it_names`).
+  (`the_boot_options_scan_loads_each_plugin_in_the_child_it_names`). The scan beside the
+  window, with `vixmix-plugins`' plugin that never finishes loading (`test_hang`) installed
+  beside a cached test plugin and the app's one-minute timeout: boot returns within seconds
+  with the scan running, the setup's insert made from the cached catalog and nothing passing
+  through, `next_poll` 100 ms; every poll answers within a second and the host tells
+  `PluginScan { done: 0, total: 2, describing: "A Hang.vst3" }`; dropping the host takes under
+  five seconds and, on Linux, leaves no process with the bundle in its command line
+  (`the_host_boots_and_answers_while_a_plugin_hangs_in_its_scan_and_quits_without_waiting_for_it`).
+  On a first start whose setup names the test plugin and one this machine lacks, both slots
+  say the scan under way may find them; when it ends, the test plugin is made and was never
+  called missing, the other is said once, progress came first and the end last
+  (`an_insert_the_scan_finds_plays_without_being_called_missing_and_one_it_does_not_is_once`).
+  A bundle that cannot be read is listed by `failed_plugins()` with its name and reason, kept
+  across a start, and after it is fixed a Rescan plugins, which returns with the scan
+  running, lists it no more
+  (`a_failed_bundle_is_listed_with_why_and_comes_back_after_a_rescan_that_succeeds`). Rescan
+  plugins asked twice during a start's scan runs once after it (two ends in all), asked again
+  during a rescan is that rescan (one end), and a plugin folder added in Preferences during a
+  scan leaves it running to its single end
+  (`a_rescan_asked_while_a_scan_runs_follows_a_starts_and_is_a_running_rescan`).
 - **`tests/headless.rs`**, Linux, against the daemon of `scripts/ci/headless-pipewire.sh`
   ([Run a headless PipeWire](../cookbook/run-headless-pipewire.md); without its marker each test
   says how to start it and passes, under `CI` it fails), one test at a time, under
