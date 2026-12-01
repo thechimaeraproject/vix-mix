@@ -1,34 +1,48 @@
 # Install Vix Mix
 
-Vix Mix runs on Linux with PipeWire. It is made on, and used every day on, Fedora KDE, so this
-page is written for Fedora; the tarball also runs on other distributions at least as new as
-Ubuntu's newest LTS. Pick one way to install, then start it (step 4):
+Vix Mix runs on Linux with PipeWire. It is developed and used daily on Fedora KDE, so this guide
+is written for Fedora. The tarball also runs on other distributions, as long as they are at
+least as new as Ubuntu's latest LTS.
 
-| You have | Install with |
+Pick one way to install it:
+
+| Your system | Install with |
 |---|---|
-| Fedora | the RPM (step 1): `dnf` keeps track of it, for every user of the machine |
-| Another distribution with PipeWire | the tarball (step 2), for you alone or for every user |
-| Read access to the kit's repository | the source (step 3), to build it yourself |
+| Fedora | The RPM (step 1) |
+| Another distribution with PipeWire | The tarball (step 2) |
+| Your GitHub account can read the kit's private repository | Build from source (step 3) |
 
-It is a native install, not a Flatpak: a sandboxed VST3 host cannot load the plugins the
-machine has, and yabridge does not work inside one ([the charter](../charter.md) § Decisions,
-Packaging, and § Rejected).
+Then start it (step 4).
 
-**What it needs to run**, all of it Fedora KDE's default: PipeWire and WirePlumber running
-(`systemctl --user status pipewire wireplumber`), `libpipewire-0.3` (Fedora's `pipewire-libs`),
-a graphics driver with Vulkan or OpenGL (Mesa's for AMD and Intel; for NVIDIA the driver from
-RPM Fusion or Mesa's NVK), and an X display, which a Wayland session gives through XWayland,
-because a VST3 plugin's editor embeds only in an X11 window.
+**What it needs to run.** Fedora KDE has all of this by default:
 
-**Your setup** (channels, plugins and their settings, devices) lives in `~/.config/vix-mix/`.
-Nothing on this page touches it: installing, updating and uninstalling all leave it as it is.
+- PipeWire and WirePlumber, running. Check with `systemctl --user status pipewire wireplumber`.
+- `libpipewire-0.3` (Fedora's `pipewire-libs` package).
+- A graphics driver with Vulkan or OpenGL: Mesa for AMD and Intel, and for NVIDIA the driver
+  from RPM Fusion or Mesa's NVK.
+- X11 or XWayland. Plugin windows only work with X11, which a Wayland desktop provides through
+  XWayland.
 
-## 1. Install the RPM
+**Why not Flatpak?** A sandboxed plugin host cannot load the plugins installed on your machine,
+and yabridge does not work inside a sandbox. [The charter](../charter.md) has the full reasoning
+under Decisions, Packaging.
 
-Every merge to `master` builds the RPM in a Fedora container on GitHub
-(`.github/workflows/linux-build.yml`), as the artifact `vix-mix-fedora-rpm`. GitHub keeps a
-build's files for 30 days and asks you to sign in before it hands them over, so the download
-needs a GitHub account. With the GitHub CLI (`sudo dnf install gh`, then `gh auth login` once):
+**Your settings** (channels, plugins and their settings, devices) are stored in
+`~/.config/vix-mix/`. Installing, updating and uninstalling never touch them.
+
+## 1. Install the RPM (Fedora)
+
+Every change merged to `master` builds a new RPM on GitHub. GitHub keeps these build files for
+30 days and only lets signed-in users download them, so you need a GitHub account.
+
+Install the GitHub CLI and sign in, once:
+
+```bash
+sudo dnf install gh
+gh auth login
+```
+
+Download the newest RPM, check it, and install it:
 
 ```bash
 run="$(gh run list --repo thechimaeraproject/vix-mix --workflow linux-build.yml --branch master \
@@ -38,26 +52,25 @@ sha256sum -c vix-mix-*.rpm.sha256
 sudo dnf install ./vix-mix-*.rpm
 ```
 
-Or in a browser: the repository's Actions tab, the newest successful "linux-build" run, and
-`vix-mix-fedora-rpm` under its Artifacts, a zip that holds the RPM and its `.sha256`.
+You can also download it in a browser: open the repository's **Actions** tab, pick the newest
+successful **linux-build** run, and download `vix-mix-fedora-rpm` under **Artifacts**. It is a
+zip with the RPM and its `.sha256` inside.
 
-`dnf` brings what Vix Mix runs with (PipeWire's libraries, WirePlumber, the icon theme). The
-RPM's release names the commit it was built from (`1.<UTC time>git<short id>`), so a newer build
-upgrades an older one: download it the same way, then `sudo dnf upgrade ./vix-mix-*.rpm`. It is
-built on the Fedora release `linux-build.yml` pins, the oldest it must install on, and installs
-there and on every newer one; on an older Fedora, `dnf` refuses it for its glibc, and the
-tarball (step 2) is the way.
+- **Updating:** download a newer build the same way, then run
+  `sudo dnf upgrade ./vix-mix-*.rpm`. Each build's version includes the time and the commit it
+  was built from, so a newer build always upgrades an older one.
+- **Older Fedora:** the RPM is built on the oldest Fedora release it supports, and installs on
+  that release and every newer one. On an older Fedora, `dnf` refuses it. Use the tarball
+  (step 2) instead.
 
-The RPM puts the binary in `/usr/bin`, the desktop entry, the icon and the AppStream metadata
-under `/usr/share`, and the licences (Vix Mix's MIT licence and the OFL of the fonts built into
-the binary) in `/usr/share/licenses/vix-mix/`.
+The RPM installs the binary to `/usr/bin`, the desktop entry, icon and AppStream metadata under
+`/usr/share`, and the licenses (Vix Mix's MIT license and the bundled fonts' OFL) to
+`/usr/share/licenses/vix-mix/`.
 
-## 2. Or install the tarball
+## 2. Or install the tarball (other distributions)
 
-Every merge to `master` builds the tarball on GitHub too, on Ubuntu's newest LTS, as the
-artifact `vix-mix-linux-x86_64` (the same 30 days, the same sign-in). The binary links glibc and
-libpipewire dynamically, so it runs on a distribution at least as new as that one, Fedora's
-current releases included:
+Every merge also builds a tarball, on Ubuntu's latest LTS. It runs on any distribution at least
+that new, current Fedora included. The same 30 days and sign-in apply.
 
 ```bash
 run="$(gh run list --repo thechimaeraproject/vix-mix --workflow linux-build.yml --branch master \
@@ -68,55 +81,52 @@ tar xzf vix-mix-*-linux-x86_64.tar.gz
 vix-mix-*-linux-x86_64/install.sh
 ```
 
-That installs for you alone, the binary in `~/.local/bin`. For every user of the machine,
-`sudo vix-mix-<version>-linux-x86_64/install.sh --prefix /usr/local` instead. To update, do the
-same with a newer tarball. When the binary's directory is not on `PATH` the script says so; the
-launcher starts Vix Mix anyway. A prefix whose path holds `"`, `` ` ``, `$`, `\`, `%`, a tab or
-a newline is refused before anything is written, because the desktop entry could not name the
-binary there; any other character, spaces included, is fine.
+This installs Vix Mix for your user only, with the binary in `~/.local/bin`.
 
-What goes where. `<data>` is `~/.local/share` for an install for you alone (`$XDG_DATA_HOME`
-when it is set), or `<prefix>/share` with `--prefix`:
+- **For every user on the machine**, install to `/usr/local` instead:
+  `sudo vix-mix-*-linux-x86_64/install.sh --prefix /usr/local`.
+- **Updating:** do the same with a newer tarball.
+- **Not on your `PATH`?** The script tells you if the binary's folder is not on your `PATH`.
+  The app launcher works anyway, because the desktop entry points at the binary by its full
+  path.
+- **Unusual install paths:** the script refuses a prefix containing `"`, `` ` ``, `$`, `\`, `%`,
+  a tab or a newline, because the desktop entry cannot point at a path like that. Spaces are
+  fine.
 
-| From | Installed as |
+Where the files go. `<data>` is `~/.local/share` (or `$XDG_DATA_HOME` if set), or
+`<prefix>/share` with `--prefix`:
+
+| File | Installed to |
 |---|---|
-| the `vix-mix` binary | `<prefix>/bin/vix-mix` (`~/.local/bin` by default); `~/.cargo/bin/vix-mix` when built from source (step 3) |
-| `packaging/linux/org.chimaeraproject.vixmix.desktop` | `<data>/applications/`, its `Exec` and `TryExec` the binary's absolute path |
-| `packaging/linux/org.chimaeraproject.vixmix.svg` | `<data>/icons/hicolor/scalable/apps/` |
-| `packaging/linux/org.chimaeraproject.vixmix.metainfo.xml` | `<data>/metainfo/` |
-| `LICENSE`, Vix Mix's MIT licence, and `app/assets/fonts/OFL.txt`, the licence of the fonts built into the binary | `<data>/licenses/vix-mix/` |
+| `vix-mix` | `~/.local/bin/`, or `<prefix>/bin/` |
+| The desktop entry, `org.chimaeraproject.vixmix.desktop` | `<data>/applications/` |
+| The icon, `org.chimaeraproject.vixmix.svg` | `<data>/icons/hicolor/scalable/apps/` |
+| The AppStream metadata, `org.chimaeraproject.vixmix.metainfo.xml` | `<data>/metainfo/` |
+| `LICENSE` and the fonts' `OFL.txt` | `<data>/licenses/vix-mix/` |
 
-`org.chimaeraproject.vixmix` is the one id the desktop entry, the icon and the AppStream
-metadata share.
+## 3. Or build from source
 
-## 3. Or build it from source
+**You need read access to the kit.** Vix Mix uses Rust crates from the chimaeraproject kit,
+which Cargo downloads from the kit's GitHub repository with your git credentials. That
+repository is private for now, so you can only build Vix Mix if your GitHub account can read
+it. Otherwise, steps 1 and 2 install the same build.
 
-**The kit's crates are private for now.** Vix Mix builds against the chimaeraproject kit's Rust
-crates, which Cargo fetches from the kit's repository through git with your credentials
-(`.cargo/config.toml`). That repository is not public yet, so a clone of this one builds only
-for a GitHub account that can read it; without that access, steps 1 and 2 install the same
-build.
-
-**What the build needs:**
+**Build dependencies:**
 
 ```bash
 sudo dnf install gcc clang-devel pipewire-devel pkgconf-pkg-config git gh
 ```
 
-- `pipewire-devel`: the headers and the pkg-config files of `libpipewire-0.3` and `libspa-0.2`,
-  which the `pipewire-sys` and `libspa-sys` crates find through pkg-config and read with bindgen.
-- `clang-devel`: `libclang`, which bindgen loads to read those headers; it brings `clang-libs`,
-  which carries the compiler's own headers (`stddef.h`) bindgen needs.
-- `gcc`: the C compiler the `libspa` crate builds a small shim with, and the linker Rust calls.
-- `pkgconf-pkg-config`: `pkg-config` itself, usually installed already.
-- `git` and `gh`: the kit's crates come through the git CLI, with the credentials
-  `gh auth login` gives git.
+| Package | Why |
+|---|---|
+| `pipewire-devel` | PipeWire's headers, for the Rust bindings to PipeWire |
+| `clang-devel` | libclang, which generates those bindings from the headers |
+| `gcc` | The C compiler and the linker |
+| `pkgconf-pkg-config` | `pkg-config`, which finds PipeWire's headers. Usually already installed. |
+| `git` and `gh` | Cargo fetches the kit's crates through git, signed in with `gh` |
 
-The kit's VST3 host needs nothing at build time: it loads each plugin when the scan or the
-setup asks for it.
-
-**Rust**, then open a new shell; the first `cargo` command in the checkout installs the
-toolchain `rust-toolchain.toml` pins:
+**Rust:** install rustup, then open a new shell. The first `cargo` command in the checkout
+installs the Rust version the project pins in `rust-toolchain.toml`.
 
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
@@ -130,38 +140,39 @@ git clone https://github.com/thechimaeraproject/vix-mix && cd vix-mix
 git ls-remote https://github.com/thechimaeraproject/chimaeraproject-kit HEAD
 ```
 
-The last command prints one line without asking for a password; if it asks, `gh auth login`
-did not reach git (`gh auth setup-git` connects them), and if it says the repository is not
-found, your account cannot read the kit.
+The last command checks that you can read the kit. It should print one line without asking for
+a password.
 
-**Install it with cargo:**
+- If it asks for a password, run `gh auth setup-git` so git uses your GitHub sign-in.
+- If it says the repository is not found, your account cannot read the kit.
+
+**Build and install:**
 
 ```bash
 cargo install --path app --locked
 packaging/linux/install.sh
 ```
 
-The first is a release build (several minutes the first time) that puts `vix-mix` in
-`~/.cargo/bin`, with the dependencies `Cargo.lock` names. The second installs the desktop
-entry, the icon, the metadata and the licences into `~/.local/share` (the table in step 2) and
-points the entry at that `vix-mix` by its absolute path, so the launcher starts it whatever the
-desktop session's `PATH` is; it finds the binary on `PATH` or in `~/.cargo/bin`, and says to
-run the first command when there is none. To update later: `git pull`, then the same two
-commands.
+The first command builds Vix Mix (several minutes the first time) and puts `vix-mix` in
+`~/.cargo/bin`. The second adds it to your app launcher: it installs the desktop entry, icon,
+metadata and licenses into `~/.local/share`, as in the table in step 2.
 
-**Or build the packages yourself**, in the checkout. The RPM, on Fedora:
+To update later, run `git pull`, then the same two commands.
+
+### Build the packages yourself
+
+The RPM, on Fedora:
 
 ```bash
 sudo dnf install rpm-build rustup desktop-file-utils libappstream-glib
-rustup-init -y        # rustup from Fedora's package; skip it if Rust is there
+rustup-init -y        # skip this if you already have Rust
 scripts/package/rpm.sh
 ```
 
-It builds the commit checked out (not your uncommitted changes, which it says it leaves out),
-from a source tarball with every crate vendored, so `rpmbuild` reads nothing from the network,
-and writes `target/package/vix-mix-<version>-1.<snapshot>.fc<N>.x86_64.rpm` with its
-`.sha256`; install it as in step 1. `--release` names it after the version alone;
-`./dev.sh rpm` runs the same script. The spec is `packaging/linux/vix-mix.spec`.
+This builds the commit you have checked out, without uncommitted changes, and writes
+`target/package/vix-mix-<version>-1.<snapshot>.fc<N>.x86_64.rpm` and its `.sha256`. Install it
+as in step 1. Pass `--release` to name it after the version alone. `./dev.sh rpm` runs the same
+script, and the spec file is `packaging/linux/vix-mix.spec`.
 
 The tarball, on any Linux machine:
 
@@ -169,62 +180,72 @@ The tarball, on any Linux machine:
 scripts/package/linux-tarball.sh
 ```
 
-It builds the release binary and writes `target/package/vix-mix-<version>-linux-x86_64.tar.gz`
-with its `.sha256`, holding `bin/vix-mix`, the files of step 2's table under `share/`, and
-`install.sh`; install it as in step 2. Arguments go to `cargo build` (`--offline`, say).
-`./dev.sh package` runs the same script once `npm install` has put the kit's tooling in the
-checkout (it needs Node: `sudo dnf install nodejs npm`). It refuses when the newest `<release>`
-in the metadata does not name the workspace's version (`Cargo.toml`), and says what to add.
+This writes `target/package/vix-mix-<version>-linux-x86_64.tar.gz` and its `.sha256`. Install
+it as in step 2. Extra arguments go to `cargo build`, like `--offline`.
 
-## 4. Start it
+- `./dev.sh package` runs the same script once `npm install` has set up the kit's tooling. That
+  needs Node: `sudo dnf install nodejs npm`.
+- The script refuses to run if the newest release in the AppStream metadata does not match the
+  version in `Cargo.toml`, and tells you what to add.
 
-Open the application launcher and type "Vix Mix": the entry shows the icon, three channel
-strips with their meters under blue faders, and sits under Multimedia. Start it.
+## 4. Start Vix Mix
 
-The window opens at once. On a first start it scans the machine's VST3 plugins beside the
-window, and a quiet line at the header's right says how far it has got; later starts describe
-only the plugins that are new or changed. Vix Mix looks in `~/.vst3` (yabridge's
-`~/.vst3/yabridge` included), `/usr/lib/vst3`, `/usr/lib64/vst3` (where Fedora's packages put
-VST3 plugins) and `/usr/local/lib/vst3`; a folder anywhere else goes in Preferences.
+Open your app launcher and type "Vix Mix". It is also listed under **Multimedia**.
 
-A first start also shows a banner asking for an output for Monitor: Vix Mix does not guess
-which device is your headphones. [Getting started](../tutorial/getting-started.md) picks it and
-builds a first mix from there.
+The window opens straight away. On the first start, Vix Mix scans your VST3 plugins in the
+background, and the right side of the header shows its progress. Later starts only scan plugins
+that are new or changed.
 
-Only one Vix Mix runs at a time: starting it again while it runs brings the open window
-forward.
+Vix Mix looks for plugins in:
 
-## 5. Start it at login
+- `~/.vst3`, including yabridge's `~/.vst3/yabridge`
+- `/usr/lib/vst3`
+- `/usr/lib64/vst3`, where Fedora's packages put them
+- `/usr/local/lib/vst3`
 
-In Vix Mix, open the menu (the button at the header's left), then Preferences, and tick
-**Start at login** under Login. It writes the desktop's standard autostart entry,
-`~/.config/autostart/org.chimaeraproject.vixmix.desktop` (under `$XDG_CONFIG_HOME` when that
-is set), which starts this `vix-mix` by its absolute path; untick it and the entry is removed.
-It is the same entry Plasma's own settings keep: System Settings → Autostart lists it as Vix
-Mix, an entry you added there shows the switch ticked, and removing it there unticks it. Each
-login, systemd runs it as the unit `app-org.chimaeraproject.vixmix@autostart.service`.
+You can add other folders in **Preferences**.
 
-A login right after a logout can start the autostart entries before the desktop has a display.
-Vix Mix then waits for the display, up to a minute, and opens its window when it comes; the
-journal says so (`journalctl --user -u 'app-org.chimaeraproject.vixmix@autostart.service'`:
-"no display yet … waiting", then "the session's display is up"). If a minute passes with no
-display it exits and says to start it from the launcher.
+The first start also shows a banner asking for an output for Monitor.
+[Getting started](../tutorial/getting-started.md) walks you through it, and through your first
+mix.
+
+Only one Vix Mix runs at a time. Starting it again brings the open window to the front.
+
+## 5. Start it at login (optional)
+
+In Vix Mix, open the menu (the button at the left of the header), choose **Preferences**, and
+tick **Start at login**. Untick it to turn it off again.
+
+This adds a standard autostart entry, `~/.config/autostart/org.chimaeraproject.vixmix.desktop`.
+KDE's **System Settings → Autostart** lists the same entry as Vix Mix, and the two stay in sync:
+removing it there unticks the box in Vix Mix.
+
+If you log in right after logging out, the desktop may start Vix Mix before the display is
+ready. Vix Mix then waits up to a minute for it before opening its window. If the display still
+is not there, it exits and the journal says to start it from the launcher.
 
 ## 6. Uninstall
 
 ```bash
 sudo dnf remove vix-mix                                               # the RPM (step 1)
-vix-mix-<version>-linux-x86_64/install.sh --uninstall                 # the tarball (step 2)
+vix-mix-*-linux-x86_64/install.sh --uninstall                         # the tarball (step 2)
 packaging/linux/install.sh --uninstall && cargo uninstall vix-mix     # from source (step 3)
 ```
 
-Give `--uninstall` the same `--prefix` the install had. It removes the desktop entry, the
-icon, the metadata, the licences and, for the tarball, the binary. `~/.config/vix-mix/` stays
-until you delete it, and so does the autostart entry of step 5: untick Start at login first,
-or `rm ~/.config/autostart/org.chimaeraproject.vixmix.desktop` after. Left behind, it starts
-nothing, because its `TryExec` names a program that is gone.
+If you installed with `--prefix`, pass the same `--prefix` to `--uninstall`.
+
+This removes the desktop entry, icon, metadata, licenses and, for the tarball, the binary. Two
+things stay until you remove them yourself:
+
+- Your settings, in `~/.config/vix-mix/`.
+- The autostart entry from step 5. Untick **Start at login** before you uninstall, or delete it
+  afterwards with `rm ~/.config/autostart/org.chimaeraproject.vixmix.desktop`. If it is left
+  behind it does nothing, because the program it points to is gone.
 
 ## 7. How you know it worked
+
+Check the desktop entry and the metadata. If the last two commands are missing, install them
+with `sudo dnf install desktop-file-utils appstream`.
 
 ```bash
 grep -E '^(Exec|TryExec)=' ~/.local/share/applications/org.chimaeraproject.vixmix.desktop
@@ -232,22 +253,27 @@ desktop-file-validate ~/.local/share/applications/org.chimaeraproject.vixmix.des
 appstreamcli validate --no-net ~/.local/share/metainfo/org.chimaeraproject.vixmix.metainfo.xml
 ```
 
-(`sudo dnf install desktop-file-utils appstream` if the last two are missing.) For the RPM the
-files are under `/usr/share` instead, and `rpm -q vix-mix` names the build installed. `Exec`
-names the installed `vix-mix` by its absolute path in double quotes and `TryExec` by the same
-path bare (the RPM's both name `vix-mix` bare), `desktop-file-validate` prints nothing, and
-`appstreamcli` ends with `Validation was successful`. In KDE, the launcher lists Vix Mix with
-its icon, and starting it opens the window titled "Vix Mix". While it runs, its entry in the
-task manager shows the same icon, and the launch cursor stops bouncing once the window is up;
-a generic icon or a cursor that bounces on until Plasma gives up is
-[handoff 09](../handoffs/09-round-1-fixes.md)'s item 9.
+For the RPM, the files are under `/usr/share` instead, and `rpm -q vix-mix` shows the installed
+build.
 
-With Start at login ticked (step 5):
+You should see:
+
+- `Exec` and `TryExec` pointing at the installed `vix-mix`. For the tarball and a source
+  install that is its full path, in double quotes for `Exec`. The RPM's entry just says
+  `vix-mix`.
+- No output from `desktop-file-validate`.
+- `Validation was successful` at the end of the `appstreamcli` output.
+- Vix Mix in KDE's launcher with its icon. Starting it opens a window titled "Vix Mix", and its
+  task manager entry shows the same icon. The launch cursor stops bouncing once the window is
+  up. A generic icon, or a cursor that keeps bouncing, is a bug:
+  [report it](../tutorial/troubleshooting.md#report-a-problem).
+
+If you turned on Start at login:
 
 ```bash
 desktop-file-validate ~/.config/autostart/org.chimaeraproject.vixmix.desktop
 systemctl --user status 'app-org.chimaeraproject.vixmix@autostart.service'
 ```
 
-The first prints nothing. After the next login the second says `active (running)` and the
-window is up, however soon after a logout the login came.
+The first prints nothing. After your next login, the second says `active (running)` and the
+Vix Mix window is open, even if you logged in right after logging out.
