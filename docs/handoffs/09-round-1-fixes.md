@@ -112,7 +112,7 @@ here.
 
 ## Steps
 
-1. **Install** by [install-on-fedora.md](../cookbook/install-on-fedora.md) (step 4 or 5) and
+1. **Install** by [install-on-fedora.md](../cookbook/install-on-fedora.md) (step 3 or 1) and
    start Vix Mix from the KDE launcher: handoff 08's acceptance is that it installs by the
    documented path and appears in the launcher with its icon (item 11). Done 2026-11-10, from
    the RPM (step 5).
@@ -212,7 +212,7 @@ here.
 10. **Start at login, and wait for the session's display**
     ([#35](https://github.com/thechimaeraproject/vix-mix/issues/35)): the window in `app/`
     ([reference/app.md](../reference/app.md) § The shell, § Popovers) and
-    [install-on-fedora.md](../cookbook/install-on-fedora.md) step 7. The user chose a switch
+    [install-on-fedora.md](../cookbook/install-on-fedora.md) step 5. The user chose a switch
     and a wait, not a user service with `Restart=`. Built 2026-11-30: started with no display
     by systemd itself (`INVOCATION_ID` set and `SYSTEMD_EXEC_PID` its own pid, which a mixer
     typed in a terminal, a text console or over SSH never is), `main` reads
@@ -374,7 +374,7 @@ here.
    Fedora's packages install VST3 plugins
    ([kit issue 201](https://github.com/thechimaeraproject/chimaeraproject-kit/issues/201), taken
    with handoff 07's bump; the workaround lines are gone from the by-hand pass step 1 and
-   install-on-fedora.md step 6). Check: `rpm -qla | grep -F .vst3/ | cut -d/ -f1-5 | sort -u`
+   install-on-fedora.md step 4). Check: `rpm -qla | grep -F .vst3/ | cut -d/ -f1-5 | sort -u`
    names bundles under `/usr/lib64/vst3`, and their plugins appear in the browser with no folder
    added.
 7. ~~**The first start.**~~ **Fixed 2026-11-30**
@@ -453,7 +453,7 @@ here.
     gone, or the setup lost a change older than a second, the app takes `SIGTERM` as a close
     request.
 11. ~~**The install itself.**~~ **Held 2026-11-10 for the RPM**: installed with `dnf` from the
-    build's artifact (install-on-fedora.md step 5), started from the launcher, the icon reading
+    build's artifact (install-on-fedora.md step 1), started from the launcher, the icon reading
     in the launcher and the task manager; the RPM's own build runs `desktop-file-validate` and
     `appstream-util validate-relax` with Fedora's versions. Not checked, because the pass built
     nothing on the machine: that step 1's `dnf` list is all a build from source needs (a

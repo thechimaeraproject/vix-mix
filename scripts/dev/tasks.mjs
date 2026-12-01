@@ -47,14 +47,14 @@ export const TASKS = [
     commands: [{ exe: "{node}", args: ["node_modules/@chimaeraproject/tooling/bin/kit-check-docs.mjs", "--root", "."] }],
   },
   {
-    // docs/cookbook/install-on-fedora.md step 5. On any other system the script says so and exits 1.
+    // docs/cookbook/install-on-fedora.md step 3. On any other system the script says so and exits 1.
     id: "package",
     section: "Package",
     title: "Linux only: the release tarball in target/package/ (binary, desktop entry, icon, metainfo, install.sh)",
     commands: [{ exe: "{bash}", args: ["scripts/package/linux-tarball.sh"] }],
   },
   {
-    // docs/cookbook/install-on-fedora.md step 5. On a system without rpmbuild the script says
+    // docs/cookbook/install-on-fedora.md step 3. On a system without rpmbuild the script says
     // what to install and exits 1.
     id: "rpm",
     section: "Package",
