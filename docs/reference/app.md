@@ -444,7 +444,8 @@ vix-mix ctl -
   starts when it would rather exchange lines with a child than open a socket.
 - **How it ends.** 0 when the request was carried out. 1 when the mixer refused it or the
   connection failed, with the refusal on standard error after `vix-mix ctl: `; that includes
-  a mixer that did not answer within 5 seconds (a plugin scan holds its window's thread) and
+  a mixer that did not answer within 5 seconds (a plugin slow to load holds its window's
+  thread) and
   one that speaks another protocol number (two builds). 2 when what was written is not a
   request, with what one is and the usage. 3 when no Vix Mix answers at the socket, so a
   script can tell "start it first" from "that was wrong". `vix-mix ctl --help` prints the

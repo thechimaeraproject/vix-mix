@@ -170,9 +170,10 @@ that throws on the audio thread aborts the mixer (the kit's issue 219), nothing 
 second Vix Mix (34), autostart after a quick logout and login can leave no mixer running
 (35), and a JUCE plugin cuts the open-file limit of Vix Mix and of everything it starts to
 8192 (41). A fourth batch (2026-11-30) fixed the open-file limit, raised at start (41), one
-mixer a session (34) and Start at login with a wait for the session's display (35). Still
-open in round 1: issues 16 and 17, the kit's issue 219, the measured figures of handoff 09
-items 1, 2 and 5, and the by-hand check on Fedora that each fix left in its item.
+mixer a session (34), Start at login with a wait for the session's display (35) and the
+plugin scan beside the window, with its progress and its failures listed (16). Still open in
+round 1: issue 17, the kit's issue 219, the measured figures of handoff 09 items 1, 2 and 5,
+and the by-hand check on Fedora that each fix left in its item.
 
 **The control from outside is implemented (2026-11-16):** `vixmix-control` owns how another
 program of the user's reads, changes and follows the console: one request a line
@@ -289,7 +290,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo run -p vix-mix                 # the window on the real host: PipeWire on Linux (it routes the
                                      # desktop's apps while it runs), the no-backend banner elsewhere;
-                                     # the VST3 folders are scanned before the window opens
+                                     # the VST3 folders are scanned beside the window, once it is open
 cargo run -p vix-mix -- --fake       # the window on FakeHost: the prototype's example console
 cargo run -p vix-mix -- --quit-after-frames 3   # draws three frames and exits 0
 vix-mix ctl toggle /ch/mic/mute      # ask the Vix Mix that is running (docs/cookbook/control-from-outside.md);
