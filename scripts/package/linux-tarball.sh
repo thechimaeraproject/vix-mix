@@ -14,7 +14,7 @@
 #
 # written to <target>/package/ as a .tar.gz with its .sha256 (<target> is $CARGO_TARGET_DIR or
 # target/). `dev package` runs it; arguments go to `cargo build` (for example --offline). It
-# needs what the build needs (docs/cookbook/install-on-fedora.md step 1).
+# needs what the build needs (docs/cookbook/install-on-fedora.md step 3).
 set -euo pipefail
 
 die() {

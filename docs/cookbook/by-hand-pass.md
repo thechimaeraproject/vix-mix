@@ -23,8 +23,8 @@ systemctl --user status pipewire wireplumber
 pw-metadata -n default 0 default.audio.sink
 ```
 
-Install Vix Mix by [install-on-fedora.md](install-on-fedora.md) (the RPM in its step 5, or from
-the source in its steps 1 to 4), so the pass proves the install too, and install what the
+Install Vix Mix by [install-on-fedora.md](install-on-fedora.md) (the RPM in its step 1, or from
+the source in its step 3), so the pass proves the install too, and install what the
 checks of this pass need:
 
 ```bash
@@ -41,7 +41,7 @@ directories, then rescan (step 4).
 
 ## 2. Start Vix Mix
 
-Start it from the KDE launcher ([install-on-fedora.md](install-on-fedora.md) step 6): type
+Start it from the KDE launcher ([install-on-fedora.md](install-on-fedora.md) step 4): type
 "Vix Mix" and press Enter.
 
 The window opens titled "Vix Mix" at once, on a first start too: the plugin scan runs beside
@@ -242,7 +242,7 @@ same command again brings you back. Then, each with its expectation:
 Before this step the mixer started at login only by luck: a login that came within seconds of
 a logout started it before the desktop had a display, and it exited
 ([#35](https://github.com/thechimaeraproject/vix-mix/issues/35)). In Preferences, tick
-**Start at login** ([Install Vix Mix on Fedora](install-on-fedora.md) step 7); System
+**Start at login** ([Install Vix Mix](install-on-fedora.md) step 5); System
 Settings → Autostart lists Vix Mix. Then log out and in again at once (type the password the
 moment the login screen shows), five times. After each login:
 

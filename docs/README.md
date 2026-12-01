@@ -1,12 +1,23 @@
 # Vix Mix docs
 
+**Using Vix Mix?** Start with [Install Vix Mix](cookbook/install-on-fedora.md), then
+[Getting started](tutorial/getting-started.md). [The console](tutorial/the-console.md) covers
+every control, [When something is wrong](tutorial/troubleshooting.md) the messages and the
+usual problems, and [Control Vix Mix from outside](cookbook/control-from-outside.md) hotkeys,
+scripts and Stream Deck buttons.
+
+**Working on Vix Mix?** Read [the charter](charter.md) before a design decision, then
+[the roadmap](roadmap.md) and [the build map](build-map.md); the references below say what each
+crate does today.
+
 Every doc belongs to one class, and the class says how much to trust it:
 
 | Class | Where | What it is | Trust |
 |---|---|---|---|
 | **Start here** | `charter.md`, `build-map.md`, `roadmap.md` | The premise and the settled decisions, the plan of record for the lanes, and the status. | The charter is a decision, not an edit; the build map and the roadmap are true as of their date and are updated in the commit that changes them. |
 | **Reference** | `reference/` | What one crate (or the app) does and requires today. Each owns the source files it explains, on an `Owns:` line, and the references together partition `crates/*` and `app`. | Code depends on it; keep it exact. |
-| **Cookbook** | `cookbook/` | A numbered procedure for one task, ending in *How you know it worked*. Lane 03 wrote the first; lane 06 the by-hand pass. | Follow it literally; if a step is wrong, fix the doc in the same commit. |
+| **Cookbook** | `cookbook/` | A numbered procedure for one task, ending in *How you know it worked*: installing, controlling from outside, and the procedures the build and its tests use. | Follow it literally; if a step is wrong, fix the doc in the same commit. |
+| **Tutorial** | `tutorial/` | For people who use Vix Mix: a first mix, the console's every control, what to do when something is wrong. Written for a reader who has never seen the code. | True of the build the repository makes today; a change that moves a control or a message fixes the tutorial in the same commit. |
 | **Record** | `design/`, `handoffs/`, the `kit-*.md` adoption records | What was decided and why — the product design, one lane of work, what was taken from the kit — and its acceptance evidence once shipped. | History once shipped, intention before; the first paragraph says which. Never an API reference; the reference it produced is. |
 | **Postmortem** | `postmortem/` (none yet) | A shipped bug or a retired idea, kept for the lesson. Numbered, immutable. | History, not guidance. |
 
@@ -57,12 +68,22 @@ on every push and in CI.
 - [cookbook/control-from-outside.md](cookbook/control-from-outside.md) — a mute on a key, an
   output switched, a value followed from a script, a controller's own connection: `vix-mix ctl`, the socket
   under it, and what a program that speaks to it has to know.
-- [cookbook/install-on-fedora.md](cookbook/install-on-fedora.md) — Vix Mix as a desktop app
-  on Fedora: the build prerequisites, `cargo install` or the release tarball, `install.sh`, and
-  the entry in the KDE launcher with its icon.
+- [cookbook/install-on-fedora.md](cookbook/install-on-fedora.md) — install Vix Mix: the RPM
+  on Fedora, the tarball on another distribution, or from source; starting it, at login too,
+  and uninstalling.
 - [cookbook/run-headless-pipewire.md](cookbook/run-headless-pipewire.md) — a PipeWire and
   WirePlumber daemon with a null sink and a null source in CI, WSL2, a VM or a container, and
   the backend's tests against it.
+
+## Tutorial
+
+- [tutorial/getting-started.md](tutorial/getting-started.md) — your first mix: Monitor on
+  your headphones, a microphone through a plugin, an app channel, and Master as the microphone
+  other apps record.
+- [tutorial/the-console.md](tutorial/the-console.md) — every control in the window, the mouse
+  and the keys, the plugin browser, the preferences, where the setup is kept.
+- [tutorial/troubleshooting.md](tutorial/troubleshooting.md) — the banner's messages, apps and
+  plugins that do not show, clicks, crashes, the log, reporting a problem.
 
 ## Record
 

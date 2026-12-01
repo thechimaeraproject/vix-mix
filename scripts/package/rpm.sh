@@ -12,7 +12,7 @@
 #
 # It needs rpmbuild, the spec's BuildRequires and rustup's cargo: `sudo dnf install rpm-build
 # rustup gcc clang-devel pipewire-devel pkgconf-pkg-config desktop-file-utils libappstream-glib
-# git`, then `rustup-init -y` (docs/cookbook/install-on-fedora.md step 5). Vendoring fetches the
+# git`, then `rustup-init -y` (docs/cookbook/install-on-fedora.md step 3). Vendoring fetches the
 # kit's private crates through git, with the credentials `gh auth login` gave it (in CI, the
 # KIT_TOKEN rewrite).
 set -euo pipefail

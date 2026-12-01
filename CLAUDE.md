@@ -213,6 +213,15 @@ by-hand pass's step 12. See [docs/reference/control.md](docs/reference/control.m
 § Addresses and § What a write sends and
 [docs/cookbook/control-from-outside.md](docs/cookbook/control-from-outside.md) step 4.
 
+**Public, with a licence and docs for people who use it (2026-11-30):** the repository is
+public under the MIT licence (`LICENSE`, held by The Chimaera Project, shipped in the RPM, the
+tarball and `install.sh`'s install); the README is written for someone deciding whether to
+use Vix Mix, the install cookbook leads with the packages, and `docs/tutorial/` holds a first
+mix, a tour of the console and troubleshooting. The kit it builds against stays private, so
+only an account that can read the kit builds from source, and the packages are GitHub build
+artifacts until releases carry them. See [docs/tutorial/README.md](docs/tutorial/README.md) and
+[docs/charter.md](docs/charter.md) § Decisions, Licence.
+
 ## Git workflow (read first)
 
 **Work on a branch, never on `master`/`main`.** Every change is a PR: `kit push --yes` runs
@@ -226,7 +235,8 @@ carry on. The loop itself — branch, commit with `-F`, push, each refusal and i
 `kit sync` — is the `kit-work-on-a-change` skill in `.claude/skills/` (installed by
 `kit skills install`); its long form is [Work on a change](https://github.com/thechimaeraproject/chimaeraproject-kit/blob/master/handbook/cookbook/work-on-a-change.md).
 
-- The remote is `origin`, the private repository `thechimaeraproject/vix-mix`. Small commits
+- The remote is `origin`, the public repository `thechimaeraproject/vix-mix` (the kit it builds
+  against is still private). Small commits
   with a subject that says what changed and why. A lane agent commits on its own branch in its
   own worktree and never pushes; the main session pushes and merges
   ([docs/build-map.md](docs/build-map.md) § How to run a lane).
@@ -245,7 +255,8 @@ crates/vixmix-pipewire/    Linux only (empty elsewhere): the PipeWire client
 crates/vixmix-host/        the orchestrator behind the Host trait: RealHost, FakeHost
 crates/vixmix-control/     the control from outside: the request line, the addresses over a setup and its devices, the service that answers clients; on Unix the socket and its client
 app/                       the vix-mix binary: winit + egui-winit + egui-wgpu over a Host
-docs/                      index, charter, roadmap, build map, reference, handoffs, the design pack, kit-*.md records
+docs/                      index, charter, roadmap, build map, reference, cookbook, tutorial, handoffs, the design pack, kit-*.md records
+LICENSE                    MIT; the packages ship it beside the fonts' OFL
 scripts/dev/tasks.mjs      the dev registry; scripts/dev.mjs, dev.bat and dev.sh are its front door
 scripts/package/           the Linux release tarball and the RPM (dev package, dev rpm)
 packaging/linux/           the desktop entry, icon, AppStream metainfo, install.sh and the RPM spec
@@ -306,6 +317,12 @@ kit doctor                           # what is off in this checkout, and the fix
 ## Docs
 
 [docs/README.md](docs/README.md) is the index, and its trust table says how much to believe each
-class: Start here (charter, build map, roadmap), Reference (owns source files), Record (the
-design pack, the handoffs, the `kit-*.md` adoption records), and, once written, Cookbook
-(numbered, ends in *How you know it worked*) and Postmortem.
+class: Start here (charter, build map, roadmap), Reference (owns source files), Cookbook
+(numbered, ends in *How you know it worked*), Tutorial (for people who use Vix Mix, written for
+a reader who has never seen the code), Record (the design pack, the handoffs, the `kit-*.md`
+adoption records), and, once written, Postmortem.
+
+**The user-facing docs move with the app.** `README.md`, `docs/tutorial/` and
+`docs/cookbook/install-on-fedora.md` describe controls, messages and install steps a person
+meets; a change that renames a control, changes a banner or toast, moves a preference or
+changes a package fixes them in the same commit, as it fixes the reference.

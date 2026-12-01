@@ -1,5 +1,5 @@
 # Vix Mix's Linux builds, kept as the run's artifacts, to install on a Linux machine without a
-# toolchain (docs/cookbook/install-on-fedora.md step 5):
+# toolchain (docs/cookbook/install-on-fedora.md steps 1 and 2):
 #
 #   build (linux)  the release tarball (scripts/package/linux-tarball.sh, `dev package`), built
 #                  on ubuntu-latest: artifact vix-mix-linux-x86_64

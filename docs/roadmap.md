@@ -4,6 +4,15 @@
 built. A lane that ships flips its rows here in the same commit as its handoff's status line;
 the [build map](build-map.md) holds the order and the conflict rules.
 
+**In short.** Everything the first version set out to do is built and in daily use on Fedora
+KDE: eight channels of hardware inputs or apps, VST3 chains on every channel and both mixes,
+Monitor and Master with Master as a microphone, the plugin browser and editors, saving and
+undo, packages for Fedora and other distributions, and control from other programs. What is
+left of the first round of fixes is a few measurements and checks by hand, and one crash the
+kit's VST3 host must fix (a plugin that throws while it plays). Later, and not started, among
+others: plugins in processes of their own, a Windows backend, more than two mixes, chain
+presets, and plugin editors under Wayland. The tables below are the detail.
+
 ## Built
 
 | What | Where | Since |
@@ -27,6 +36,7 @@ the [build map](build-map.md) holds the order and the conflict rules.
 | The kit lifts: the engine's meter bank and counters taken from the kit's `audio-io`, the console's meter faders, scale, peak hold and taper trait from its `egui-audio`, the copies deleted, the look gate's capture byte-identical | [kit-audio-io.md](kit-audio-io.md), [kit-egui-audio.md](kit-egui-audio.md), [handoff 07](handoffs/07-kit-lifts.md) | 2026-11-07 |
 | The control from outside: every switch and fader of the console read, written and followed by another program of the user's, under an address each (`/ch/1/monitor/mute`); one request a line, each answered `ok` or `error:` with what to send instead; eight kinds of command and no other, so nothing is added, removed, moved or renamed from outside; a Unix socket one mixer holds, in the session's runtime directory, the user's alone; `vix-mix ctl` for one request, for `watch`, and as a relay of standard input and output; served on the window's thread, a change told to every follower whoever made it; run by hand against the example console, not yet on the mixer that plays | [reference/control.md](reference/control.md), [reference/app.md](reference/app.md) § The control socket, [cookbook/control-from-outside.md](cookbook/control-from-outside.md), [handoff 10](handoffs/10-control-socket.md) | 2026-11-16 |
 | Devices over the control socket: the output a mix plays to and the input a hardware channel captures, read, set and followed (`/mix/monitor/device/name`), each with its description and whether it is there; the devices the machine has, listed under `/in` and `/out`, a device unplugged told as gone; set by the two commands the window's panels send, so a request sends ten kinds of command, never for an app channel; run by hand against the example console, not yet with a real device | [reference/control.md](reference/control.md) § Addresses and § What a write sends, [cookbook/control-from-outside.md](cookbook/control-from-outside.md) step 4, [handoff 11](handoffs/11-control-devices.md) | 2026-11-16 |
+| The licence and the public docs: MIT in `LICENSE`, shipped in the RPM, the tarball and `install.sh`'s install; a README for people who use Vix Mix, the install cookbook led by the packages, and tutorials (a first mix, the console, troubleshooting) | [README](../README.md), [tutorial/](tutorial/README.md), [charter.md](charter.md) § Decisions | 2026-11-30 |
 
 ## Next
 
@@ -82,8 +92,11 @@ Beside round 1, one lane the first build did not plan, taken with the user on 20
 
 - **A Windows backend**, `vixmix-cpal`, over the kit's `audio-io` crate with its device layer
   (handoff 07 lifted the crate; Vix Mix takes it without that layer today).
-- **A COPR** that builds the RPM spec once the repository and its licence are public, so `dnf`
-  updates Vix Mix (the charter's packaging decision); until then the RPM is GitHub's artifact.
+- **A COPR** that builds the RPM spec, so `dnf` updates Vix Mix (the charter's packaging
+  decision). The repository and its licence are public; the COPR waits on the kit, whose
+  crates its source package vendors. Until then the RPM is GitHub's artifact.
+- **Releases on GitHub** with the RPM and the tarball attached, so a download needs no
+  sign-in and outlives the 30 days a build's artifacts are kept.
 - **Plugin isolation**: plugins out of process (v2), over the kit's planned `proc` crate.
 - **Chain import and export**, a presets browser, MIDI and instruments.
 - **More than two mixes.**
