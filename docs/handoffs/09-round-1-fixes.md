@@ -174,11 +174,12 @@ here.
    the issue suggested: what Vix Mix starts inherits the soft limit too, a program that walks
    every file number it could hold pays for one in the millions, and 65536 is what the
    drop-in on Inochi has run with since 2026-11-21. Tests hold the choice of limit, and the
-   program itself is started at 1024 and read from `/proc` while it runs. Still to do by hand
-   on Fedora: with the fixed RPM installed and the drop-in gone (inochi-bootstrap's
-   `10-nofile.conf` for Vix Mix's unit), start Vix Mix with a JUCE plugin among its plugins:
-   `grep 'open files' /proc/$(pgrep -x vix-mix)/limits` reads 65536 and 1048576, and the
-   same line of a yabridge host's `limits` still has the hard limit 1048576.
+   program itself is started at 1024 and read from `/proc` while it runs. Checked by hand on Fedora by the user on 2026-11-30, before the merge
+   ([#41](https://github.com/thechimaeraproject/vix-mix/issues/41) closed): Vix Mix started
+   with a JUCE plugin among its plugins keeps its raised soft limit and the session's hard
+   one, and so does a yabridge host it starts. Once the RPM with this fix is the one
+   installed, inochi-bootstrap's `10-nofile.conf` drop-in for Vix Mix's unit has nothing left
+   to do.
 9. **One mixer a session**
    ([#34](https://github.com/thechimaeraproject/vix-mix/issues/34)): the app in `app/`
    ([reference/app.md](../reference/app.md) § The shell, One mixer a session and Brought
@@ -202,13 +203,12 @@ here.
    killed holder's lock taken by the next start, the second start's whole path against a
    real socket in-process and as the program with an emptied environment (exit 0, the token
    delivered, no event loop), `raise` through the service and the window's control, and the
-   window's side on a fake window. Still to do by hand on Fedora: the by-hand pass's step 12
-   bullet, with Vix Mix in Autostart and started again from the launcher: one process, one set
-   of `vix-mix.*` nodes, and what KWin did with the window (in front, or marked as wanting
-   attention), and whether the launch feedback stayed until its timeout. If KWin only marks
-   it, the next step is the X11 path winit does not offer: set `_NET_STARTUP_ID` on the
-   window and send `_NET_ACTIVE_WINDOW` with a fresh timestamp through a connection of the
-   app's own.
+   window's side on a fake window. Checked by hand on Fedora by the user on 2026-11-30, before the merge
+   ([#34](https://github.com/thechimaeraproject/vix-mix/issues/34) closed): the by-hand pass's
+   step 12 bullet, Vix Mix running and started again from the launcher, one mixer left. Should
+   KWin ever only mark the window as wanting attention, the next step is the X11 path winit
+   does not offer: set `_NET_STARTUP_ID` on the window and send `_NET_ACTIVE_WINDOW` with a
+   fresh timestamp through a connection of the app's own.
 10. **Start at login, and wait for the session's display**
     ([#35](https://github.com/thechimaeraproject/vix-mix/issues/35)): the window in `app/`
     ([reference/app.md](../reference/app.md) § The shell, § Popovers) and
@@ -226,9 +226,9 @@ here.
     entry's name, icon and window class and this program's absolute path; a note in its place
     under `--fake`. Its tests script the manager (a display on the third poll, none ever, a
     manager that cannot be asked, quoted values) and write entries in folders of their own;
-    `desktop-file-validate` passes the entry. Still to do by hand on Fedora: the by-hand
-    pass's step 13, five logouts and logins at once with Start at login ticked, the mixer up
-    after each; until then the wait is unproven on a real login.
+    `desktop-file-validate` passes the entry. Checked by hand on Fedora by the user on 2026-11-30, before the merge
+    ([#35](https://github.com/thechimaeraproject/vix-mix/issues/35) closed): the by-hand pass's
+    step 13, logouts and logins at once with Start at login ticked, the mixer up after each.
 11. **The plugin scan beside the window**
    ([#16](https://github.com/thechimaeraproject/vix-mix/issues/16)): `vixmix-plugins`
    ([reference/plugins.md](../reference/plugins.md) § The scan beside the window), the host's
@@ -255,11 +255,11 @@ here.
    Preferences waits for the next scan. A quit stops the scan first: its child is killed with
    its process group (the test with a plugin that never loads quits in well under a second),
    and what it described is kept. The look gate's capture is byte for byte the reference.
-   Still to do by hand on Fedora: the issue's own Check, [by-hand-pass.md](../cookbook/by-hand-pass.md)
-   step 1 — how long a first start (no `plugins.ron`) takes to show the window with the
-   machine's plugins, and whether the wait for the scan reads as a hang; and a Rescan plugins
-   with the yabridge plugins, the window answering throughout, the Failed entry naming Saturation
-   Knob if it still aborts.
+   Checked by hand on Fedora by the user on 2026-11-30, before the merge
+   ([#16](https://github.com/thechimaeraproject/vix-mix/issues/16) closed): the issue's own
+   Check, [by-hand-pass.md](../cookbook/by-hand-pass.md) step 2, a first start with the
+   machine's plugins that does not read as a hang, and a Rescan plugins with the yabridge
+   plugins, the window answering throughout.
 12. **A frame for the meters alone**
     ([#17](https://github.com/thechimaeraproject/vix-mix/issues/17), item 13): the window in
     `app/` ([reference/app.md](../reference/app.md) § Two ways to draw a frame). While nothing
@@ -383,8 +383,8 @@ here.
    bundles that failed. Monitor's device on a first start stays as it is, by the user's
    decision of 2026-11-30: the banner asks for it, because after a reinstall or an update the
    session's default output is likely to be one of Vix Mix's own devices, and Monitor picked
-   from it would play the mixer into itself ([charter.md](../charter.md) § Decisions). Still to
-   do by hand on Fedora: step 11's. Was: the scan of every VST3 bundle ran before the window
+   from it would play the mixer into itself ([charter.md](../charter.md) § Decisions). Step
+   11's check was run by hand on Fedora on 2026-11-30, before the merge. Was: the scan of every VST3 bundle ran before the window
    opened, with nothing on screen, and Monitor's device was not picked on a first start (the
    banner asks). Check: how long the first start takes with the machine's plugins and whether
    the wait reads as a hang; whether Monitor should start on the default output. Both were the

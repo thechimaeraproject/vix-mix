@@ -175,8 +175,10 @@ second Vix Mix (34), autostart after a quick logout and login can leave no mixer
 8192 (41). A fourth batch (2026-11-30) fixed the open-file limit, raised at start (41), one
 mixer a session (34), Start at login with a wait for the session's display (35), the plugin
 scan beside the window, with its progress and its failures listed (16) and a frame for the
-meters alone (17). Still open in round 1: the kit's issue 219, the measured figures of
-handoff 09 items 1, 2 and 5, and the by-hand check on Fedora that each fix left in its item.
+meters alone (17); the user checked the first four by hand on Fedora before the merge and
+closed their issues. Still open in round 1: the kit's issue 219, issue 17's figure on Windows
+and its check on Fedora, the measured figures of handoff 09 items 1, 2 and 5, and the by-hand
+check on Fedora that each fix before the fourth batch left in its item.
 
 **The control from outside is implemented (2026-11-16):** `vixmix-control` owns how another
 program of the user's reads, changes and follows the console: one request a line

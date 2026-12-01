@@ -264,9 +264,10 @@ an XWayland one, minimised while a Wayland window of another program was active,
 `vix-mix ctl --fake raise`, came back un-minimised and active with the focus
 (`_NET_ACTIVE_WINDOW` named it and its `_NET_WM_STATE` read focused), and the attention it
 had asked for was let go of at once. KWin took the same request sent the way a pager sends
-it no differently. Not measured: a window that is behind another program's X11 window
-without being minimised, where KWin compares the two windows' last user times, and a start
-from the launcher against the mixer that plays (handoff 09 step 9 holds the by-hand check).
+it no differently. A start from the launcher against the mixer that plays was checked by
+hand on Fedora on 2026-11-30, before the merge (handoff 09 step 9). Not measured on its own: a
+window that is behind another program's X11 window without being minimised, where KWin
+compares the two windows' last user times.
 
 ## A frame
 
@@ -1244,6 +1245,11 @@ gesture sent, and what is in view is what the last frame painted whole inside it
   the passes after `FakeHost`'s DSP load moved, about once a second; the real host's moves
   four times a second, about four passes a second more). The target, under 5 % of one core
   in a release build, is met on Fedora before and after; the change halves it.
+- **The fourth batch of round 1 on the mixer that plays**, on Inochi (Fedora KDE), checked by
+  the user on 2026-11-30 before the merge (handoff 09 steps 8 to 11): the open-file limit kept
+  with a JUCE plugin loaded, a second start from the launcher leaving one mixer, Start at
+  login across logouts and logins at once, and a first start and a Rescan plugins with the
+  machine's plugins, the window answering throughout.
 - Minimised and restored (`ShowWindowAsync` from PowerShell, with the window's handle taken
   before it was minimised): no frame while minimised, drawing again at once when restored.
 - `cargo run -p vix-mix -- --quit-after-frames 3` runs on the real host and exits 0.
