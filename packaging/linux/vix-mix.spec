@@ -66,7 +66,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
 appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xml
 
 %files
-%license app/assets/fonts/OFL.txt
+%license LICENSE app/assets/fonts/OFL.txt
 %{_bindir}/vix-mix
 %{_datadir}/applications/%{app_id}.desktop
 %{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg

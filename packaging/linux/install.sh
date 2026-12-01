@@ -77,6 +77,7 @@ if [ -f "$here/share/applications/$ID.desktop" ]; then
   src_desktop="$here/share/applications/$ID.desktop"
   src_icon="$here/share/icons/hicolor/scalable/apps/$ID.svg"
   src_meta="$here/share/metainfo/$ID.metainfo.xml"
+  src_licence="$here/share/licenses/vix-mix/LICENSE"
   src_ofl="$here/share/licenses/vix-mix/OFL.txt"
   src_bin="$here/bin/vix-mix"
 elif [ -f "$here/$ID.desktop" ]; then
@@ -84,6 +85,7 @@ elif [ -f "$here/$ID.desktop" ]; then
   src_desktop="$here/$ID.desktop"
   src_icon="$here/$ID.svg"
   src_meta="$here/$ID.metainfo.xml"
+  src_licence="$here/../../LICENSE"
   src_ofl="$here/../../app/assets/fonts/OFL.txt"
   src_bin=""
 else
@@ -158,6 +160,9 @@ sed -e "s|^Exec=.*|Exec=$(sed_quote "$exec_value")|" -e "s|^TryExec=.*|TryExec=$
 install -Dm644 "$tmp" "$dst_desktop"
 install -Dm644 "$src_icon" "$dst_icon"
 install -Dm644 "$src_meta" "$dst_meta"
+if [ -f "$src_licence" ]; then
+  install -Dm644 "$src_licence" "$dst_licenses/LICENSE"
+fi
 if [ -f "$src_ofl" ]; then
   install -Dm644 "$src_ofl" "$dst_licenses/OFL.txt"
 fi
