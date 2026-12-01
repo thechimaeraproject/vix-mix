@@ -1,12 +1,12 @@
 # Vix Mix
 
-A desktop audio mixer for Linux in the manner of Elgato's Wave Link: your microphones and your
-apps on channels, a chain of VST3 plugins on each, and two mixes, one for your headphones and
-one for everyone else.
+## What it is
+
+A desktop audio mixer for Linux inspired by Elgato's Wave Link 2.0. Vix Mix allows for up to 8 inputs / channels of either virtual PipeWire endpoints or real hardware inputs.
 
 ![Vix Mix: six channels, each with a plugin chain and two faders, beside the Monitor and Master mixes](docs/design/prototype/egui-look-gate.png)
 
-## What it is
+## Feature List
 
 Vix Mix puts the sound of your desktop on one console:
 
@@ -14,70 +14,40 @@ Vix Mix puts the sound of your desktop on one console:
   group of apps ticked from a list (Spotify and a browser together as "Music"). An app goes to
   its channel the moment it plays, every time it starts, and back to the default output when
   Vix Mix quits.
-- **VST3 plugins on every channel and on both mixes**, in a chain you reorder by dragging, even
-  from one strip to another, each plugin with its own window and an off switch. Windows plugins
-  work through [yabridge](https://github.com/robbert-vdh/yabridge).
-- **Two mixes.** **Monitor** is what you hear. **Master** is what everyone else hears: every
-  app sees it as a microphone called "Vix Mix Master", for Discord, OBS or a recorder, and it
-  can play to a device of its own too. Each channel sends to both with a fader and a mute per
+- **VST3 plugins on every channel AS WELL as the output (Monitor and Master) busses**, in a chain you reorder by dragging, even
+  from one strip to another, each plugin with its own window and an off switch. Windows plugins are compatible via [yabridge](https://github.com/robbert-vdh/yabridge).
+- **Two mixes.** **Monitor** is what you hear. **Master** corresponds to both the Vix Mix Master PipeWire endpoint as well as the optional set Master output hardware device. Each channel sends to both with a fader and a mute per
   send, and its MON and MST switches choose whether each mix gets the sound through the plugins
   or as it came in.
-- **Hear what they hear**: one button plays Master through your headphones.
 - **Saved as you go**, plugin settings included, with Undo for what you remove.
 - **Control from outside**: every switch, fader and device can be read, changed and followed
-  from a script, a hotkey or a Stream Deck app through `vix-mix ctl`.
+  from a script, a hotkey or a Stream Deck integration. A full list of parameters can be found in [the control reference](docs/reference/control.md#addresses).
 
 It speaks PipeWire's native API, with no JACK or PulseAudio layer in between, and is written in
 Rust with an egui window.
 
-## Status
+## Contents
 
-**Early, and in daily use.** The person who builds Vix Mix runs it all day on Fedora KDE, and
-everything above is built; the tests run on every change, against a headless PipeWire on
-Linux. It is young software, so expect rough edges:
+- [Install](#install)
+- [Using Vix Mix](#using-vix-mix)
+- [Control from scripts](#control-from-scripts)
+- [Status and known limitations](#status-and-known-limitations)
+- [Contributing](#start-here-contributing)
+- [Building from source](#run-it-from-source)
+- [Docs](#docs)
+- [License](#license)
 
-- **Linux only, tested on Fedora KDE.** The tarball runs on other distributions with PipeWire
-  but has seen far less use there. Windows builds the window with no audio, for development
-  only.
-- **Plugins run inside the mixer's process**, so a plugin that crashes takes Vix Mix with it.
-  Your setup is saved as you go and comes back when you start it again. Plugins in processes of
-  their own are planned.
-- **Plugin windows need X11**; under a Wayland session Vix Mix runs through XWayland.
-- **VST3 only**: no VST2, CLAP or LV2.
-- **The prebuilt packages are GitHub build artifacts** for now, kept 30 days and downloaded with
-  a GitHub account.
-- **Building from source needs the kit's crates, which are private for now** ([Run it](#run-it)).
+## Install
 
-[The roadmap](docs/roadmap.md) says what is built, what is next and what is only named.
+On Fedora, install the RPM from the latest build. GitHub only lets signed-in users download
+build files, so you need the GitHub CLI and an account:
 
-## Start here
+```bash
+sudo dnf install gh
+gh auth login
+```
 
-**Using Vix Mix**
-
-1. [Install Vix Mix](docs/cookbook/install-on-fedora.md): the RPM on Fedora, the tarball on
-   another distribution, or from source.
-2. [Getting started](docs/tutorial/getting-started.md): your first mix, in about ten minutes.
-3. [The console](docs/tutorial/the-console.md): every control, the keys, the plugin browser and
-   the preferences.
-4. [When something is wrong](docs/tutorial/troubleshooting.md): the banner's messages, missing
-   apps and plugins, crashes, the log.
-5. [Control Vix Mix from outside](docs/cookbook/control-from-outside.md): hotkeys, scripts and
-   your own Stream Deck buttons.
-
-**Working on Vix Mix**
-
-1. [The charter](docs/charter.md): what it is for, the decisions taken with their reasons, what
-   was rejected and what is open.
-2. [The roadmap](docs/roadmap.md): what is built, what is next, what is only named.
-3. [The build map](docs/build-map.md): the work split into lanes, the shared contracts between
-   the crates and how a change to them is agreed.
-4. [CLAUDE.md](CLAUDE.md): the rules every crate obeys, the layout and the commands, for people
-   and coding agents alike.
-
-## Run it
-
-**Install it.** On Fedora, download the RPM the newest build made (GitHub asks for a signed-in
-account: `sudo dnf install gh`, then `gh auth login`) and install it:
+Then download the newest RPM and install it:
 
 ```bash
 run="$(gh run list --repo thechimaeraproject/vix-mix --workflow linux-build.yml --branch master \
@@ -86,58 +56,95 @@ gh run download "$run" --repo thechimaeraproject/vix-mix --name vix-mix-fedora-r
 sudo dnf install ./vix-mix-*.rpm
 ```
 
-Then start Vix Mix from the application launcher, and follow
-[Getting started](docs/tutorial/getting-started.md). The tarball for other distributions,
-checking the download, updating and uninstalling are in
-[Install Vix Mix](docs/cookbook/install-on-fedora.md).
+Start Vix Mix from your app launcher.
 
-**Build it from source.** Vix Mix builds against the chimaeraproject kit's Rust crates (the
-VST3 host, the processor contract, the meters), which Cargo fetches from the kit's repository
-with your git credentials. That repository is private for now, so a build needs a
-GitHub account that can read it. Rust is pinned by `rust-toolchain.toml`; the system packages
-the build needs are in [the install guide](docs/cookbook/install-on-fedora.md), step 3.
+On other distributions, use the tarball instead. [Install Vix Mix](docs/cookbook/install-on-fedora.md)
+covers the tarball, updating and uninstalling.
 
-```bash
-cargo run -p vix-mix                  # the mixer, on PipeWire: it routes the desktop's apps while it runs
-cargo run -p vix-mix -- --fake        # an example console and no audio: try the window safely
-cargo install --path app --locked && packaging/linux/install.sh   # install it, in the launcher
-```
+## Using Vix Mix
 
-**Work on it.** Node is here only for the kit's tooling (`npm install` once):
+- [Getting started](docs/tutorial/getting-started.md): set up your first mix in about ten minutes.
+- [The console](docs/tutorial/the-console.md): every control, keyboard shortcut and setting.
+- [Troubleshooting](docs/tutorial/troubleshooting.md): error messages, missing apps or plugins,
+  crashes and logs.
+- [Control Vix Mix from outside](docs/cookbook/control-from-outside.md): hotkeys, scripts and
+  Stream Deck buttons.
 
-```bash
-npm install                           # the kit's tooling: dev, the git hooks, kit-check-docs
-dev check                             # every gate: cargo fmt --check, clippy, test, kit-check-docs
-kit doctor                            # what is off in this checkout, and the fix for each
-```
+## Control from scripts
 
-Changes go through a pull request; [CLAUDE.md](CLAUDE.md) § Git workflow says how.
-
-## Control it from outside
-
-While Vix Mix runs, another program of yours can read, change and follow every switch and
-fader, and the device each mix plays to:
+While Vix Mix is running, `vix-mix ctl` can read, change and watch any fader, mute or output
+device:
 
 ```bash
-vix-mix ctl toggle /ch/mic/mute              # a mute on a hotkey
-vix-mix ctl set /ch/music/monitor/db -12     # a level from a script
-vix-mix ctl watch /ch/mic/mute               # print every change, for a status bar or a deck
+vix-mix ctl toggle /ch/mic/mute              # mute or unmute the mic in both mixes
+vix-mix ctl set /ch/music/monitor/db -12     # set Music's Monitor fader to -12 dB
+vix-mix ctl watch /ch/mic/mute               # print every change, for a status bar or a Stream Deck
 ```
 
-It is a Unix socket only your own programs can reach; nothing listens on the network.
-[Control Vix Mix from outside](docs/cookbook/control-from-outside.md) is the how, and
-[the control reference](docs/reference/control.md) lists every address.
+It talks to Vix Mix over a Unix socket that only your user can reach. Nothing listens on the
+network.
+
+## Status and known limitations
+
+Vix Mix is early software. It works and is in daily use on Fedora KDE, but expect rough edges.
+
+- **Linux only.** Tested on Fedora KDE. The tarball should run on other distributions with
+  PipeWire, but has had little testing there.
+- **A crashing plugin takes Vix Mix down with it.** Plugins run inside the mixer's process.
+  Your setup is saved as you go, so it comes back when you start Vix Mix again. Running plugins
+  in separate processes is planned.
+- **Plugin windows need X11.** On a Wayland desktop, Vix Mix runs through XWayland.
+- **VST3 only.** No VST2, CLAP or LV2.
+- **No releases yet.** The packages are build files from CI. GitHub keeps them for 30 days and
+  only lets signed-in users download them.
+- **Building from source needs access to a private repository.** See
+  [Building from source](#run-it-from-source).
+
+The [roadmap](docs/roadmap.md) lists what is built and what is planned.
+
+## Start here (contributing)
+
+- [Charter](docs/charter.md): what Vix Mix is for, and the design decisions with their reasons.
+  Read it before changing a design.
+- [Roadmap](docs/roadmap.md): what is built, what is next.
+- [Build map](docs/build-map.md): how the work is split up, and the shared contracts between
+  the crates.
+
+To report a bug or suggest a feature, [open an issue](https://github.com/thechimaeraproject/vix-mix/issues).
+Pull requests are welcome, but while the kit is private you cannot build Vix Mix without access
+to it, and CI cannot build a pull request opened from a fork.
+
+## Run it from source
+
+Vix Mix uses Rust crates from the chimaeraproject kit, which is a private repository for now.
+Cargo downloads them with your git credentials, so you can only build Vix Mix if your GitHub
+account can read the kit.
+
+The Rust version is pinned in `rust-toolchain.toml`. The system packages you need are in step 3
+of [Install Vix Mix](docs/cookbook/install-on-fedora.md).
+
+```bash
+cargo run -p vix-mix -- --fake        # a demo console with no audio, safe to explore
+cargo run -p vix-mix                  # the real mixer: it reroutes your desktop's apps while it runs
+cargo install --path app --locked && packaging/linux/install.sh   # install it and add it to the launcher
+```
+
+To work on it, install the kit's tooling once with `npm install`, then:
+
+```bash
+dev check                             # format check, clippy, tests and the docs check
+kit doctor                            # finds problems in your checkout and says how to fix each
+```
 
 ## Docs
 
-[docs/README.md](docs/README.md) is the index. It sorts every doc by kind, and says how far to
-trust each: tutorials and the cookbook for using Vix Mix, then the references, one per crate,
-and the records of how it was built.
+[docs/README.md](docs/README.md) lists every doc by type: tutorials and guides for using
+Vix Mix, a reference for each crate, and the design records.
 
-## Licence
+## License
 
-Vix Mix is released under the [MIT licence](LICENSE). The IBM Plex fonts built into its window
-are under the SIL Open Font License ([app/assets/fonts/OFL.txt](app/assets/fonts/OFL.txt)).
+Vix Mix is released under the [MIT License](LICENSE). The IBM Plex fonts bundled in the app are
+under the SIL Open Font License ([OFL.txt](app/assets/fonts/OFL.txt)).
 
-Vix Mix is not affiliated with or endorsed by Elgato or Steinberg. VST is a registered
-trademark of Steinberg Media Technologies GmbH.
+Vix Mix is not affiliated with or endorsed by Elgato or Steinberg. VST is a registered trademark
+of Steinberg Media Technologies GmbH.

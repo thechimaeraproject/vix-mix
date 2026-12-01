@@ -1,10 +1,13 @@
 # Vix Mix docs
 
-**Using Vix Mix?** Start with [Install Vix Mix](cookbook/install-on-fedora.md), then
-[Getting started](tutorial/getting-started.md). [The console](tutorial/the-console.md) covers
-every control, [When something is wrong](tutorial/troubleshooting.md) the messages and the
-usual problems, and [Control Vix Mix from outside](cookbook/control-from-outside.md) hotkeys,
-scripts and Stream Deck buttons.
+**Using Vix Mix?**
+
+1. [Install Vix Mix](cookbook/install-on-fedora.md)
+2. [Getting started](tutorial/getting-started.md): set up your first mix.
+3. [The console](tutorial/the-console.md): every control, keyboard shortcut and setting.
+4. [Troubleshooting](tutorial/troubleshooting.md): banner messages and common problems.
+5. [Control Vix Mix from outside](cookbook/control-from-outside.md): hotkeys, scripts and
+   Stream Deck buttons.
 
 **Working on Vix Mix?** Read [the charter](charter.md) before a design decision, then
 [the roadmap](roadmap.md) and [the build map](build-map.md); the references below say what each
@@ -69,21 +72,22 @@ on every push and in CI.
   output switched, a value followed from a script, a controller's own connection: `vix-mix ctl`, the socket
   under it, and what a program that speaks to it has to know.
 - [cookbook/install-on-fedora.md](cookbook/install-on-fedora.md) — install Vix Mix: the RPM
-  on Fedora, the tarball on another distribution, or from source; starting it, at login too,
-  and uninstalling.
+  on Fedora, the tarball on other distributions, or from source; starting it, starting it at
+  login, and uninstalling.
 - [cookbook/run-headless-pipewire.md](cookbook/run-headless-pipewire.md) — a PipeWire and
   WirePlumber daemon with a null sink and a null source in CI, WSL2, a VM or a container, and
   the backend's tests against it.
 
 ## Tutorial
 
-- [tutorial/getting-started.md](tutorial/getting-started.md) — your first mix: Monitor on
-  your headphones, a microphone through a plugin, an app channel, and Master as the microphone
-  other apps record.
-- [tutorial/the-console.md](tutorial/the-console.md) — every control in the window, the mouse
-  and the keys, the plugin browser, the preferences, where the setup is kept.
-- [tutorial/troubleshooting.md](tutorial/troubleshooting.md) — the banner's messages, apps and
-  plugins that do not show, clicks, crashes, the log, reporting a problem.
+- [tutorial/getting-started.md](tutorial/getting-started.md) — set up your first mix: your
+  headphones, your mic with a plugin, a channel for music, and Master as a microphone for
+  Discord or OBS.
+- [tutorial/the-console.md](tutorial/the-console.md) — every control in the window, keyboard
+  shortcuts, the plugin browser, preferences, and where your settings are stored.
+- [tutorial/troubleshooting.md](tutorial/troubleshooting.md) — banner messages, apps that do
+  not reach their channel, missing or red plugins, clicks, crashes, logs, and reporting a
+  problem.
 
 ## Record
 

@@ -1,137 +1,163 @@
 # The console
 
-Every control in the Vix Mix window, what it does, and the keys that reach it. To look around
-without touching your audio, run `vix-mix --fake`: the window with an example console (the one
-in the picture) and simulated meters, which plays and records nothing. Under `--fake`, plugin
-editors and Start at login are not available.
+A tour of every control in the Vix Mix window.
+
+To explore without touching your audio, run `vix-mix --fake`. It opens the window with an
+example console (the one in the picture) and fake meters, and plays and records nothing.
+Plugin windows and Start at login do not work in this mode.
 
 ![The console with six channels, Monitor and Master](../design/prototype/egui-look-gate.png)
 
 ## The header
 
-- **The menu button**, at the left: Preferences, and Rescan plugins.
-- **The display**, in the middle: the sample rate, the buffer size PipeWire runs at (the
-  quantum), the delay that buffer adds, and **DSP**, how much of each audio cycle the mixer
-  and its plugins use. The bar is the average over a quarter of a second; the thin tick on it
-  is the worst cycle of the last second or so. The figure turns red while that worst cycle is
-  over 100 %, which is when you may hear clicks.
-- **While plugins are being scanned**, a quiet line at the right says how far the scan has
-  got. It goes when the scan ends.
+| Part | What it shows |
+|---|---|
+| Menu button, on the left | **Preferences** and **Rescan plugins** |
+| Display, in the middle | The sample rate, the buffer size (quantum), the latency it adds, and the DSP load |
+| Scan progress, on the right | How far the plugin scan has got. Only shown while a scan runs. |
 
-Under the header, a **banner** appears when the audio needs you to do something: no output for
-Monitor, Monitor's device unplugged, PipeWire gone. [When something is
-wrong](troubleshooting.md) has each message.
+**DSP** is how much of each audio cycle the mixer and its plugins use. The bar is the average
+over the last quarter second. The thin tick on it is the slowest cycle in the last second or so.
+The number turns red when that cycle went over 100 %, which is when you may hear clicks.
 
-## A channel strip
+A **banner** appears under the header when the audio needs your attention: Monitor has no
+output, Monitor's device is unplugged, or PipeWire stopped. [Troubleshooting](troubleshooting.md)
+explains each message.
 
-From the top:
+## Channel strips
 
-- **The header**: a microphone icon for a hardware input or four squares for an app channel,
-  the channel's name, and a dot, green for a hardware input or for an app channel with one of
-  its apps playing. Click it for the channel's panel (below).
-- **The chain**, the plugins the channel's sound runs through, top to bottom. **MON** and
-  **MST** at its top choose whether Monitor and Master get the sound through the chain (lit)
-  or as it came in (dark). Each plugin has a square that turns it off and on (filled while on;
-  a plugin that is off has a faint name). Hover a plugin for its gear (open its window) and bin
-  (remove it). **+ Add plugin** opens the plugin browser. A long chain scrolls.
-- **Two faders** on stereo meters: the left one is the Monitor send, the right one the Master
-  send, with the scale in decibels between them (+6 at the top, 0 just below it). The meters
-  hold their peaks for a moment. Under each fader its level, struck through while muted.
-- **Three buttons**: mute the Monitor send (headphones), link the two faders (the chain link),
-  and mute the Master send (bars). Linked, moving one fader moves the other by the same amount.
+From top to bottom:
+
+- **Header.** An icon (a microphone for a hardware input, four squares for an app channel), the
+  channel's name, and a dot. The dot is green for a hardware input, and for an app channel
+  while one of its apps is playing. Click the name to open the channel's settings.
+- **Plugin chain.** The plugins the channel's sound runs through, top to bottom.
+  - **MON** and **MST** at the top choose whether Monitor and Master get the sound after the
+    plugins (lit) or before them (dark).
+  - The square next to each plugin turns it on (filled) or off. A plugin that is off has a
+    faded name.
+  - Hover over a plugin to show its **gear** (open its window) and **bin** (remove it).
+  - **+ Add plugin** opens the plugin browser. A long chain scrolls.
+- **Faders.** The left fader is the channel's level in Monitor, the right one its level in
+  Master. The scale between them is in decibels, with +6 at the top. The meters behind the
+  faders hold their peaks for a moment. The level is shown under each fader, struck through
+  when muted.
+- **Buttons.** The headphones button mutes the channel in Monitor, the bars button mutes it in
+  Master, and the chain link between them links the two faders. When linked, moving one fader
+  moves the other by the same amount.
 
 ## Monitor and Master
 
-The two strips pinned at the right. Each has a chain of its own, which runs on the whole mix,
-then one fader and a mute. Click a mix's name to pick the device it plays to: your headphones
-for Monitor; for Master a device of its own or **No device**, because Master works as the
-microphone other apps record, called **Vix Mix Master**, either way.
+The two strips on the right. Each has its own plugin chain, which processes the whole mix,
+then a fader and a mute button.
 
-The **ear** on Master plays the Master mix through Monitor, so you hear exactly what other apps
-record. Monitor's header shows an MST tag while it does.
+Click a mix's name to pick its output device:
 
-## Adding and changing channels
+- **Monitor**: your headphones.
+- **Master**: a device, or **No device**. Either way, other apps can record Master as the
+  microphone **Vix Mix Master**.
 
-**ADD CHANNEL**, the narrow column after the last channel, adds an **App channel** or a
-**Hardware input**, up to eight channels. When there are more than fit, the channels scroll
-sideways (the mouse wheel over them) and Monitor and Master stay put.
+The **ear** button on Master plays the Master mix through Monitor, so you hear exactly what
+other apps record. Monitor's header shows an **MST** tag while it is on.
 
-A channel's panel, from its name:
+## Adding and editing channels
 
-- **The name**, saved when the panel closes.
-- **For an app channel**, a search field and the apps: "Playing now" first, then "Seen before".
-  Tick an app to bring it into this channel. An app in another channel says so ("in Music"),
-  and ticking it here moves it. An app is listed while it plays; once it stops, it stays listed
-  if a channel names it or it played since Vix Mix started.
-- **For a hardware channel**, the inputs the machine has; the one in use is marked "not
-  connected" while it is unplugged.
-- **Remove channel**, which you can undo for five seconds.
+Click **ADD CHANNEL**, the narrow column after the last channel, and choose **App channel** or
+**Hardware input**. You can have up to eight channels. If they do not all fit, scroll sideways
+with the mouse wheel over them. Monitor and Master stay in place.
+
+Click a channel's name to open its settings:
+
+- **Name.** Saved when you close the panel.
+- **Apps**, for an app channel. A search field and the list of apps: **Playing now** first,
+  then **Seen before**. Tick an app to put it in this channel. An app that is already in
+  another channel says so ("in Music"), and ticking it here moves it.
+
+  An app is listed while it plays. After it stops, it stays listed if a channel has it, or if
+  it played since Vix Mix started.
+- **Input**, for a hardware channel. The inputs on your machine. If the one in use is
+  unplugged, it is marked **not connected**.
+- **Remove channel.** You can undo this for five seconds.
 
 ## Plugins
 
-**The browser** opens from **+ Add plugin** with the search field ready: type part of a
-plugin's name, its maker or its type, move with the arrow keys and press Enter to add it at the
-bottom of the chain. With the search empty, the list at the left narrows it to Favorites
-(star a plugin to add it there), Recent, all plugins, a type or a maker. **Failed** lists
-plugin files the last scan could not read, with why; fix or remove them, then choose Rescan
-plugins.
+### The plugin browser
 
-**A plugin's own window** opens with a double-click on it, its gear, or Enter. The plugin draws
-it, so it looks as it does in any other host. Plugin windows need X11, which a Wayland session
-provides through XWayland.
+Click **+ Add plugin** to open it. The search field is ready to type in.
 
-**Moving plugins**: drag one to another place in the chain, or onto any other strip, a mix's
-included. Hold Ctrl (or Alt) as you drop to copy it instead, settings and all. Escape cancels
-the drag.
+- Type part of a plugin's name, its maker or its type.
+- Pick one with the arrow keys, and press **Enter** to add it to the bottom of the chain.
+- With the search empty, the list on the left filters by **Favorites** (star a plugin to add
+  it), **Recent**, all plugins, a type or a maker.
+- **Failed** lists the plugin files the last scan could not load, and why. Fix or remove them,
+  then choose **Rescan plugins**.
 
-A plugin drawn with an outlined square and a red name is not playing: its plugin is missing
-from the machine or would not start, and the sound passes through it unchanged. Hover it for
-why and what to do.
+### Plugin windows
 
-## Mouse and keys
+Double-click a plugin, click its gear, or press **Enter** to open its window. The plugin draws
+its own window, so it looks the same as in any other host.
 
-| To | Do |
+Plugin windows need X11. On a Wayland desktop, Vix Mix runs through XWayland.
+
+### Moving and copying plugins
+
+Drag a plugin to move it within its chain, or onto any other strip, Monitor and Master
+included. Hold **Ctrl** (or **Alt**) as you drop it to make a copy instead, with its settings.
+Press **Escape** to cancel a drag.
+
+### Red plugins
+
+A plugin with an outlined square and a red name is not running. Either the plugin is no longer
+on your machine, or it failed to start. Sound passes through it unchanged. Hover over it to see
+why.
+
+## Mouse and keyboard
+
+| Action | How |
 |---|---|
-| Set a fader | Drag it; press anywhere on it to jump there. Hold Shift for fine moves |
-| Set a fader to 0 dB | Double-click it |
-| Nudge a fader | After pressing it, the arrow keys (Shift for finer steps); Home is the bottom, End the top |
-| Turn a plugin off or on | Its square, or Space when it has the focus |
-| Open a plugin's window | Double-click it, its gear, or Enter |
-| Remove a plugin | Its bin, or Delete or Backspace |
-| Move a plugin up or down its chain | Drag it, or Alt with Up or Down |
-| Copy a plugin to another place | Hold Ctrl (or Alt) as you drop it |
-| Move between controls | Tab and Shift+Tab; Enter or Space presses a button |
-| Close a panel | Escape, Done, or a click outside it |
+| Set a fader | Drag it, or click anywhere on it to jump there. Hold **Shift** for fine moves. |
+| Reset a fader to 0 dB | Double-click it |
+| Nudge a fader | Click it or Tab to it, then use the arrow keys (**Shift** for smaller steps). **Home** is the bottom, **End** the top. |
+| Turn a plugin on or off | Click its square, or press **Space** when it has keyboard focus |
+| Open a plugin's window | Double-click it, click its gear, or press **Enter** |
+| Remove a plugin | Click its bin, or press **Delete** or **Backspace** |
+| Move a plugin up or down | Drag it, or press **Alt+Up** or **Alt+Down** |
+| Copy a plugin | Hold **Ctrl** (or **Alt**) while you drop it |
+| Move between controls | **Tab** and **Shift+Tab**. **Enter** or **Space** presses a button. |
+| Close a panel | **Escape**, **Done**, or click outside it |
 
 ## Preferences
 
-From the menu at the header's left:
+Open the menu at the left of the header and choose **Preferences**.
 
-- **Quantum**, the buffer size: 128, 256 or 512 samples. Vix Mix asks PipeWire for it, and
-  PipeWire runs at what every app together needs. Smaller is less delay; larger gives the
-  plugins more time each cycle, so fewer clicks. 256 is the default.
-- **Plugin folders**: folders to scan beside the usual places (`~/.vst3`, yabridge's
-  `~/.vst3/yabridge`, `/usr/lib/vst3`, `/usr/lib64/vst3`, `/usr/local/lib/vst3`), up to 16.
-  Choose Rescan plugins after adding one.
-- **Start at login**: Vix Mix starts with your desktop session. It is the desktop's own
-  autostart entry, so the desktop's Autostart settings list it too.
+- **Quantum**: the buffer size, 128, 256 or 512 samples. The default is 256. Smaller means
+  less latency. Larger gives plugins more time per cycle, so fewer clicks. Vix Mix asks
+  PipeWire for this size, but PipeWire also takes into account what other apps ask for.
+- **Plugin folders**: up to 16 extra folders to scan for plugins. The standard places are
+  always scanned: `~/.vst3` (including yabridge's `~/.vst3/yabridge`), `/usr/lib/vst3`,
+  `/usr/lib64/vst3` and `/usr/local/lib/vst3`. Choose **Rescan plugins** after adding a
+  folder.
+- **Start at login**: starts Vix Mix when you log in. It uses your desktop's standard
+  autostart, so it also shows up in your desktop's Autostart settings.
 
 ## Undo
 
-Removing a plugin or a channel shows a message at the bottom of the window with **Undo** for
-five seconds. Undo puts it back where it was, with its settings, and a plugin keeps playing
-from where it was (a reverb's tail included). Everything else is a click to change back.
+When you remove a plugin or a channel, a message at the bottom of the window offers **Undo**
+for five seconds. Undo puts it back where it was, with its settings. A restored plugin carries
+on where it left off, so even a reverb's tail is kept.
 
-## Where things are kept
+Anything else you change, you can just change back.
 
-- **Your setup**, saved half a second after each change: `~/.config/vix-mix/setup.ron`. It holds
+## Where your settings are stored
+
+- **Your setup**: `~/.config/vix-mix/setup.ron`, saved half a second after each change. It holds
   the channels, which apps go where, the devices, every fader and switch, and each plugin's
   settings.
-- **What the plugin scan found**: `~/.config/vix-mix/plugins.ron`, so later starts only look at
-  what changed.
-- **In PipeWire**, while Vix Mix runs: a node per channel (`vix-mix.ch1.mic`), Monitor's output
-  (`vix-mix.monitor-out`), and Master's microphone (`vix-mix.master`, shown as "Vix Mix
-  Master"). `pw-link -l` and `pw-top` show them.
+- **Plugin scan results**: `~/.config/vix-mix/plugins.ron`. Later starts only rescan plugins
+  that changed.
+- **PipeWire nodes**, while Vix Mix runs: one per channel (like `vix-mix.ch1.mic`), Monitor's
+  output (`vix-mix.monitor-out`) and Master's microphone (`vix-mix.master`, shown as
+  "Vix Mix Master"). `pw-link -l` and `pw-top` list them.
 
-Only one Vix Mix runs at a time: starting it again brings the open window forward. Closing the
-window quits it, and every app it routed goes back to the desktop's default output.
+Only one Vix Mix runs at a time. Starting it again brings the open window to the front.
+Closing the window quits Vix Mix, and every app it routed goes back to your default output.
