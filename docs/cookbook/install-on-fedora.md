@@ -168,7 +168,23 @@ scans the VST3 folders before the window appears, which takes a while with many 
 Fedora's packages put VST3 plugins in `/usr/lib64/vst3`, which Vix Mix searches with the SDK's
 places ([the by-hand pass](by-hand-pass.md) step 1 lists them).
 
-## 7. Uninstall
+## 7. Start it at login
+
+In Vix Mix, open the menu (the button at the header's left), then Preferences, and tick
+**Start at login** under Login. It writes the desktop's standard autostart entry,
+`~/.config/autostart/org.chimaeraproject.vixmix.desktop` (under `$XDG_CONFIG_HOME` when that
+is set), which starts this `vix-mix` by its absolute path; untick it and the entry is removed.
+It is the same entry Plasma's own settings keep: System Settings → Autostart lists it as Vix
+Mix, an entry you added there shows the switch ticked, and removing it there unticks it. Each
+login, systemd runs it as the unit `app-org.chimaeraproject.vixmix@autostart.service`.
+
+A login right after a logout can start the autostart entries before the desktop has a display.
+Vix Mix then waits for the display, up to a minute, and opens its window when it comes; the
+journal says so (`journalctl --user -u 'app-org.chimaeraproject.vixmix@autostart.service'`:
+"no display yet … waiting", then "the session's display is up"). If a minute passes with no
+display it exits and says to start it from the launcher.
+
+## 8. Uninstall
 
 ```bash
 packaging/linux/install.sh --uninstall && cargo uninstall vix-mix     # what step 4 installed
@@ -178,9 +194,11 @@ vix-mix-<version>-linux-x86_64/install.sh --uninstall                 # the tarb
 
 Give `--uninstall` the same `--prefix` the install had. It removes the desktop entry, the
 icon, the metadata, the licence and, for the tarball, the binary; `~/.config/vix-mix/` stays
-until you delete it.
+until you delete it, and so does the autostart entry of step 7: untick Start at login first,
+or `rm ~/.config/autostart/org.chimaeraproject.vixmix.desktop` after. Left behind, it starts
+nothing, because its `TryExec` names a program that is gone.
 
-## 8. How you know it worked
+## 9. How you know it worked
 
 ```bash
 grep -E '^(Exec|TryExec)=' ~/.local/share/applications/org.chimaeraproject.vixmix.desktop
@@ -198,3 +216,13 @@ opens the window titled "Vix Mix". While it runs, its entry in the task manager 
 the same icon, and the launch cursor should stop bouncing once the window is up; a generic
 icon or a cursor that bounces on until Plasma gives up is
 [handoff 09](../handoffs/09-round-1-fixes.md)'s item 9.
+
+With Start at login ticked (step 7):
+
+```bash
+desktop-file-validate ~/.config/autostart/org.chimaeraproject.vixmix.desktop
+systemctl --user status 'app-org.chimaeraproject.vixmix@autostart.service'
+```
+
+The first prints nothing. After the next login the second says `active (running)` and the
+window is up, however soon after a logout the login came.

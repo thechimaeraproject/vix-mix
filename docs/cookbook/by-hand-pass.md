@@ -221,7 +221,29 @@ same command again brings you back. Then, each with its expectation:
   `ls $XDG_RUNTIME_DIR/vix-mix/` shows the lock files (`control.lock`, `mixer.lock`) and no
   socket.
 
-## 13. How you know it worked
+## 13. Start at login, after a quick logout
+
+Before this step the mixer started at login only by luck: a login that came within seconds of
+a logout started it before the desktop had a display, and it exited
+([#35](https://github.com/thechimaeraproject/vix-mix/issues/35)). In Preferences, tick
+**Start at login** ([Install Vix Mix on Fedora](install-on-fedora.md) step 7); System
+Settings → Autostart lists Vix Mix. Then log out and in again at once (type the password the
+moment the login screen shows), five times. After each login:
+
+- the window is up, and
+  `systemctl --user status 'app-org.chimaeraproject.vixmix@autostart.service'` says
+  `active (running)`;
+- `journalctl --user -b -u 'app-org.chimaeraproject.vixmix@autostart.service' | grep display`
+  shows, on a login that came too soon, "no display yet … waiting" and then "the session's
+  display is up after" a few seconds; on one that did not, neither line;
+- Spotify, started after the login, lands in Music;
+- `pgrep -c vix-mix` prints 1.
+
+Untick Start at login: `~/.config/autostart/org.chimaeraproject.vixmix.desktop` is gone and
+Autostart no longer lists it, and the next login starts no mixer. Tick it again to leave it as
+you use it.
+
+## 14. How you know it worked
 
 Every expectation above held on the Fedora machine in one sitting, and reference/pipewire.md
 § Latency carries the measured figures. Then run, in the checkout:

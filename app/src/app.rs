@@ -282,7 +282,10 @@ impl Running {
         if let (Some(guard), Some(socket)) = (guard, control.socket()) {
             guard.announce(socket);
         }
-        let mut shell = Shell::default();
+        let mut shell = Shell {
+            login: crate::autostart::for_this_desktop(startup.fake),
+            ..Shell::default()
+        };
         if let Some(problem) = no_socket {
             // It says what to do; the window runs the same without the socket.
             log::warn!("{problem}");

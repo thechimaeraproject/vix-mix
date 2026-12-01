@@ -8,7 +8,7 @@
 //!   Master, and "Apps can also record Master as an input."), then Done.
 //! - **The add-channel menu** beside the add column: App channel, Hardware input.
 //! - **The menu** under the header's menu button: Preferences (the quantum asked of the
-//!   graph, the extra plugin folders) and Rescan plugins.
+//!   graph, the extra plugin folders, on Linux Start at login) and Rescan plugins.
 //! - **The plugin browser** beside a well's "+ Add plugin" ([`crate::browser`]).
 //!
 //! A press outside a popover (and outside what it hangs from) closes it, as does Escape,
@@ -33,6 +33,7 @@ use vixmix_model::{
     Source, Strip,
 };
 
+use crate::autostart::Login;
 use crate::browser::{self, Browser};
 use crate::console::Anchor;
 use crate::icons::{self, Icon};
@@ -84,6 +85,9 @@ pub struct OutputPanel {
 pub struct PrefsPanel {
     /// The folder field.
     pub folder: String,
+    /// Whether the autostart entry starts Vix Mix at login, as the file said when last read;
+    /// `None` until the panel's first frame reads it, and again after the switch is pressed.
+    pub login: Option<bool>,
 }
 
 /// What a frame did to the popover.
@@ -180,6 +184,8 @@ pub struct PopCx<'a> {
     pub host: &'a dyn Host,
     pub out: &'a mut Vec<Intent>,
     pub keyboard: bool,
+    /// What Preferences shows for starting at login.
+    pub login: &'a Login,
 }
 
 /// Where a popover of `size` goes: below `anchor` (its left edges lined up) or beside it
@@ -1017,7 +1023,8 @@ fn main_menu(ui: &mut Ui, cx: &mut PopCx<'_>) -> Outcome {
     outcome
 }
 
-/// The preferences: the quantum asked of the graph, and the extra plugin folders.
+/// The preferences: the quantum asked of the graph, the extra plugin folders and, on Linux,
+/// Start at login, in the order Tab walks them.
 fn prefs_panel(ui: &mut Ui, panel: &mut PrefsPanel, cx: &mut PopCx<'_>) -> Outcome {
     let prefs = &cx.host.setup().prefs;
     name_row(ui, NameRow::Fixed("Preferences"));
@@ -1104,8 +1111,47 @@ fn prefs_panel(ui: &mut Ui, panel: &mut PrefsPanel, cx: &mut PopCx<'_>) -> Outco
     if let Some(prefs) = send {
         cx.out.push(Intent::Apply(Command::SetPrefs(prefs)));
     }
+    login_rows(ui, panel, cx);
     let (_, done) = footer(ui, false, cx.keyboard);
     if done { Outcome::Close } else { Outcome::Stay }
+}
+
+/// Start at login (`crate::autostart`): a tick row over the autostart entry, read from its
+/// file when the panel opens and after each press; a note in its place where there is no
+/// switch (`--fake`), nothing where the desktop has no autostart.
+fn login_rows(ui: &mut Ui, panel: &mut PrefsPanel, cx: &mut PopCx<'_>) {
+    let login = cx.login;
+    match login {
+        Login::Absent => {}
+        Login::Unavailable(why) => {
+            heading_row(ui, "Login", false);
+            note_row(ui, why);
+        }
+        Login::Entry(entry) => {
+            heading_row(ui, "Login", false);
+            let on = *panel.login.get_or_insert_with(|| entry.is_on());
+            list(ui, "login list", false, |ui| {
+                if list_row(
+                    ui,
+                    login_id(),
+                    Mark::Tick(on),
+                    None,
+                    "Start at login",
+                    false,
+                    None,
+                    cx.keyboard,
+                ) {
+                    cx.out.push(Intent::StartAtLogin(!on));
+                }
+            });
+            note_row(ui, "The desktop's Autostart settings list the same entry.");
+        }
+    }
+}
+
+/// The widget id of Start at login's row.
+pub fn login_id() -> Id {
+    Id::new("start at login")
 }
 
 /// A plugin folder with its bin; returns whether the bin was pressed.

@@ -167,6 +167,7 @@ pub fn draw(root: &mut Ui, shell: &mut Shell, host: &dyn Host) -> Vec<Intent> {
                     host,
                     out: &mut out,
                     keyboard: shell.keyboard,
+                    login: &shell.login,
                 };
                 let (outcome, rect) = popover::show(&ctx, popover, anchor, screen, &mut pop_cx);
                 let outside = ctx.input(|i| {
