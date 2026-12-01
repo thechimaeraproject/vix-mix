@@ -10,10 +10,11 @@
 //! [`widgets`] and the [`meters`]' levels and peak-hold lines; [`shell`] the window's state
 //! between frames and what it does with a frame's gestures; [`editors`] the plugin editor
 //! windows; [`control`] the control socket served against the host; [`desktop`] what the
-//! desktop knows a window by (its name, the launcher's activation token); `signals` (Unix)
-//! the signals that ask the window to close; `limits` (Unix) the open-file limit the process
-//! keeps; [`guard`] the lock that keeps the real host to one a session; [`capture`] the look
-//! gate's offscreen frame.
+//! desktop knows a window by (its name, the launcher's activation token); `session` (Linux)
+//! the wait for the session's display when systemd starts the mixer at login before the
+//! compositor; [`autostart`] Preferences' Start at login; `signals` (Unix) the signals that ask
+//! the window to close; `limits` (Unix) the open-file limit the process keeps; [`guard`] the
+//! lock that keeps the real host to one a session; [`capture`] the look gate's offscreen frame.
 //!
 //! The command line is for checks, not for users: `--fake` runs against `FakeHost` (prototype
 //! v5's example data and simulated meters) instead of the real host,
@@ -30,6 +31,7 @@
 #[cfg(test)]
 mod acceptance;
 mod app;
+mod autostart;
 mod browser;
 mod capture;
 mod console;
@@ -47,6 +49,8 @@ mod limits;
 mod meters;
 mod pacing;
 mod popover;
+#[cfg(target_os = "linux")]
+mod session;
 mod shell;
 #[cfg(unix)]
 mod signals;
@@ -205,6 +209,10 @@ fn main() {
             }
         }
     }
+    // Started at login before the desktop's compositor: the session's display, waited for.
+    // Before the guard, so the lock is only ever held by a mixer that has a display to run on.
+    #[cfg(target_os = "linux")]
+    wait_for_the_session_s_display();
     // One real mixer a session (issue 34): before a window, PipeWire or a plugin scan exists,
     // a second start asks the running one to come forward and ends here with 0.
     let guard = guard::claim_or_exit(startup.fake);
@@ -267,6 +275,28 @@ fn event_loop() -> Result<EventLoop<Asked>, EventLoopError> {
         );
     }
     EventLoop::with_user_event().build()
+}
+
+/// With no display, and started by systemd as a unit (the desktop's Autostart), waits for the
+/// session's display and takes it into this process; exits 1 with what to do if it never
+/// comes. Anything else goes on unchanged ([`session`]).
+#[cfg(target_os = "linux")]
+fn wait_for_the_session_s_display() {
+    if session::should_wait(|name| std::env::var(name).ok(), std::process::id())
+        != session::Start::Wait
+    {
+        return;
+    }
+    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+    match session::wait(&mut session::Systemd, runtime_dir.as_deref()) {
+        // SAFETY: called from `main` before the signal handling, the event loop or the host
+        // start a thread; logging and the parse made none.
+        Ok(taken) => unsafe { session::take(&taken) },
+        Err(problem) => {
+            eprintln!("vix-mix: {problem}");
+            std::process::exit(1);
+        }
+    }
 }
 
 /// From here on `SIGTERM`, `SIGINT` and `SIGHUP` ask the window to close, so the host's

@@ -1269,6 +1269,147 @@ fn tab_goes_from_the_folder_field_to_its_add_button_as_they_read() {
     assert_eq!(prefs.plugin_dirs, [std::path::PathBuf::from("D:/VST3")]);
 }
 
+/// Preferences open on a harness whose Start at login is `login`.
+fn preferences_with(login: crate::autostart::Login) -> Harness {
+    let mut h = Harness::new();
+    h.shell.login = login;
+    let menu = Pos2::new(
+        size::HEADER_PAD_X + size::MENU_BUTTON[0] / 2.0,
+        size::HEADER / 2.0,
+    );
+    let _ = h.click(menu);
+    h.idle(2);
+    let _ = h.click(h.text("Preferences"));
+    h.idle(2);
+    h
+}
+
+/// An autostart entry in a configuration folder of the test's own.
+#[cfg(unix)]
+fn entry_in(name: &str) -> crate::autostart::Autostart {
+    let dir =
+        std::env::temp_dir().join(format!("vix-mix-acceptance-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    crate::autostart::Autostart::in_config(&dir, std::path::Path::new("/usr/bin/vix-mix"))
+}
+
+#[cfg(unix)]
+#[test]
+fn start_at_login_writes_the_autostart_entry_and_takes_it_away() {
+    use crate::autostart::Login;
+    let entry = entry_in("toggle");
+    let mut h = preferences_with(Login::Entry(entry.clone()));
+    let prefs = |h: &Harness| match &h.shell.popover {
+        Some(Popover::Prefs(panel)) => panel.login,
+        other => panic!("Preferences closed: {other:?}"),
+    };
+    assert_eq!(prefs(&h), Some(false), "no entry: off");
+    let sent = h.click(h.text("Start at login"));
+    assert!(sent.is_empty(), "nothing for the host: {sent:?}");
+    assert!(entry.file.exists(), "on: the entry is written");
+    assert_eq!(prefs(&h), Some(true), "the switch reads the file again");
+    assert!(h.shell.toasts.current(h.shell.now).is_none());
+    let _ = h.click(h.text("Start at login"));
+    assert!(!entry.file.exists(), "off: the entry is gone");
+    assert_eq!(prefs(&h), Some(false));
+    // An entry the desktop made while the panel was closed shows as on when it opens.
+    let _ = h.key(Key::Escape, Modifiers::NONE);
+    entry.set(true).unwrap();
+    let h = preferences_with(Login::Entry(entry.clone()));
+    assert_eq!(prefs(&h), Some(true));
+    let _ = std::fs::remove_dir_all(entry.file.parent().unwrap().parent().unwrap());
+}
+
+#[cfg(unix)]
+#[test]
+fn start_at_login_that_cannot_write_says_so_on_the_toast_line() {
+    use crate::autostart::Login;
+    let entry = entry_in("blocked");
+    let config = entry.file.parent().unwrap().parent().unwrap().to_path_buf();
+    // A file where the autostart folder would be.
+    std::fs::write(config.join("autostart"), "").unwrap();
+    let mut h = preferences_with(Login::Entry(entry));
+    let _ = h.click(h.text("Start at login"));
+    h.idle(1);
+    let toast = h
+        .drawn()
+        .into_iter()
+        .find(|t| t.starts_with("Start at login could not be turned on"))
+        .map(str::to_string);
+    assert!(
+        toast
+            .as_deref()
+            .is_some_and(|t| t.contains("Autostart settings")),
+        "{:?}",
+        h.drawn()
+    );
+    let Some(Popover::Prefs(panel)) = &h.shell.popover else {
+        panic!("Preferences stays open");
+    };
+    assert_eq!(panel.login, Some(false), "still off");
+    let _ = std::fs::remove_dir_all(&config);
+}
+
+#[cfg(unix)]
+#[test]
+fn tab_goes_from_add_to_start_at_login_to_done_as_they_read() {
+    use crate::autostart::Login;
+    let entry = entry_in("tab");
+    let mut h = preferences_with(Login::Entry(entry.clone()));
+    let focused = |h: &Harness| h.ctx.memory(|m| m.focused());
+    let _ = h.click(h.text("Another folder to scan"));
+    assert_eq!(focused(&h), Some(popover::search_id("folder")));
+    let _ = h.key(Key::Tab, Modifiers::NONE);
+    assert_eq!(focused(&h), Some(egui::Id::new("add folder")));
+    let _ = h.key(Key::Tab, Modifiers::NONE);
+    assert_eq!(
+        focused(&h),
+        Some(popover::login_id()),
+        "Add, then the row below it"
+    );
+    // Space on the focused row turns it on.
+    let _ = h.key(Key::Space, Modifiers::NONE);
+    assert!(entry.file.exists());
+    let _ = h.key(Key::Tab, Modifiers::NONE);
+    assert_eq!(
+        focused(&h),
+        Some(egui::Id::new("popover done")),
+        "then Done"
+    );
+    let _ = h.key(Key::Tab, Modifiers::SHIFT);
+    assert_eq!(
+        focused(&h),
+        Some(popover::login_id()),
+        "Shift+Tab goes back"
+    );
+    let _ = std::fs::remove_dir_all(entry.file.parent().unwrap().parent().unwrap());
+}
+
+#[test]
+fn start_at_login_is_a_note_under_fake_and_absent_where_there_is_no_autostart() {
+    use crate::autostart::Login;
+    let h = preferences_with(Login::Unavailable(
+        "Start at login is not offered under --fake: the entry would start the real mixer at login."
+            .to_string(),
+    ));
+    assert!(
+        h.find("Start at login").is_none(),
+        "no switch: {:?}",
+        h.drawn()
+    );
+    assert!(
+        h.drawn()
+            .iter()
+            .any(|t| t.contains("not offered under --fake")),
+        "{:?}",
+        h.drawn()
+    );
+    let h = preferences_with(Login::Absent);
+    assert!(h.find("Start at login").is_none());
+    assert!(!h.drawn().iter().any(|t| t.contains("Autostart")));
+}
+
 #[test]
 fn an_app_search_that_finds_nothing_says_so() {
     let mut h = Harness::new();

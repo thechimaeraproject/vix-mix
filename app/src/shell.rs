@@ -16,6 +16,7 @@
 use vixmix_host::{BackendState, Host, HostEvent};
 use vixmix_model::{ChannelKind, Command, InstanceId, Setup};
 
+use crate::autostart::Login;
 use crate::console::{Anchor, Gestures};
 use crate::editors::{EditorWindows, MAX_EDITORS, Opener};
 use crate::meters::Meters;
@@ -42,6 +43,8 @@ pub enum Intent {
     Rescan,
     /// A message for the toast line: a control refused something itself, and says what to do.
     Notice(String),
+    /// Preferences' Start at login: the autostart entry written (on) or removed (off).
+    StartAtLogin(bool),
 }
 
 /// The window's state between frames.
@@ -65,6 +68,9 @@ pub struct Shell {
     pub least: egui::Vec2,
     /// Where the last frame drew the console.
     pub console: egui::Rect,
+    /// What Preferences shows for starting at login: the switch over the autostart entry,
+    /// a note saying why there is none, or nothing.
+    pub login: Login,
 }
 
 impl Default for Shell {
@@ -80,6 +86,7 @@ impl Default for Shell {
             to_open: Vec::new(),
             least: egui::Vec2::ZERO,
             console: egui::Rect::NOTHING,
+            login: Login::Absent,
         }
     }
 }
@@ -183,6 +190,7 @@ impl Shell {
                 Intent::Notice(message) => {
                     self.toasts.show(message, None, self.now, pop::TOAST_HOST_S);
                 }
+                Intent::StartAtLogin(on) => self.start_at_login(on),
             }
         }
         self.toasts.expire(self.now);
@@ -201,6 +209,28 @@ impl Shell {
                 log::warn!("{problem}");
                 self.toasts.show(problem, None, self.now, pop::TOAST_HOST_S);
             }
+        }
+    }
+
+    /// Writes or removes the autostart entry; a failure goes to the toast line, saying what
+    /// to do. Preferences reads the entry again on its next frame, so the switch shows what
+    /// the file says.
+    fn start_at_login(&mut self, on: bool) {
+        if let Login::Entry(entry) = &self.login {
+            match entry.set(on) {
+                Ok(()) => log::info!(
+                    "start at login {}: {}",
+                    if on { "on" } else { "off" },
+                    entry.file.display()
+                ),
+                Err(problem) => {
+                    log::warn!("{problem}");
+                    self.toasts.show(problem, None, self.now, pop::TOAST_HOST_S);
+                }
+            }
+        }
+        if let Some(Popover::Prefs(panel)) = &mut self.popover {
+            panel.login = None;
         }
     }
 

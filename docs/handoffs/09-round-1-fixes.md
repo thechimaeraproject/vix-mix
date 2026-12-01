@@ -68,7 +68,7 @@ step where it has one:
    ([#35](https://github.com/thechimaeraproject/vix-mix/issues/35)). Did: logged out and in
    again within a few seconds (2026-11-11, 21:16). Saw: the autostart units started before the
    compositor, Vix Mix found no display and exited 1, and nothing started it again until it
-   was started by hand. Expected: logged in, Vix Mix runs.
+   was started by hand. Expected: logged in, Vix Mix runs. Step 10.
 7. **A JUCE plugin cuts the open-file limit of Vix Mix, and of everything it starts, to 8192**
    ([#41](https://github.com/thechimaeraproject/vix-mix/issues/41)). Did: ran Vix Mix from
    Autostart with a native JUCE plugin among its plugins and Windows plugins bridged by
@@ -209,6 +209,26 @@ here.
    it, the next step is the X11 path winit does not offer: set `_NET_STARTUP_ID` on the
    window and send `_NET_ACTIVE_WINDOW` with a fresh timestamp through a connection of the
    app's own.
+10. **Start at login, and wait for the session's display**
+    ([#35](https://github.com/thechimaeraproject/vix-mix/issues/35)): the window in `app/`
+    ([reference/app.md](../reference/app.md) § The shell, § Popovers) and
+    [install-on-fedora.md](../cookbook/install-on-fedora.md) step 7. The user chose a switch
+    and a wait, not a user service with `Restart=`. Built 2026-11-30: started with no display
+    by systemd itself (`INVOCATION_ID` set and `SYSTEMD_EXEC_PID` its own pid, which a mixer
+    typed in a terminal, a text console or over SSH never is), `main` reads
+    `systemctl --user show-environment` every 250 ms for at most 60 s until a display whose
+    socket is there appears (a Wayland one alone waits 2 s more for XWayland's), takes
+    `DISPLAY`, `WAYLAND_DISPLAY` and `XAUTHORITY` into the process before any thread exists,
+    and goes on; past the bound it exits 1 saying to start it from the launcher. Preferences
+    has Start at login, a tick row that writes or removes
+    `~/.config/autostart/org.chimaeraproject.vixmix.desktop` (the entry Plasma's Autostart
+    settings list, read from the file, so one made there shows as on), with the packaged
+    entry's name, icon and window class and this program's absolute path; a note in its place
+    under `--fake`. Its tests script the manager (a display on the third poll, none ever, a
+    manager that cannot be asked, quoted values) and write entries in folders of their own;
+    `desktop-file-validate` passes the entry. Still to do by hand on Fedora: the by-hand
+    pass's step 13, five logouts and logins at once with Start at login ticked, the mixer up
+    after each; until then the wait is unproven on a real login.
 
 ## Open going in
 

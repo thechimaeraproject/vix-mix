@@ -44,6 +44,8 @@ close. Its tests also take `vixmix-plugins`, because their
 | `toast.rs` | the toast line, and the Undo command a toast carries |
 | `editors.rs` | the plugin editor windows, made by an `Opener` and driven through `EditorWindow` (winit's in the app, a fake in the tests): open, resize, close through the host, titles |
 | `desktop.rs` | what the desktop knows a window by: the Wayland app id and the X11 class that tie it to the desktop entry, and the launcher's activation token, read once and taken out of the environment; bringing the window forward when a second start asks (`Forward`, over the `Front` a window offers) |
+| `session.rs` | Linux only: the wait for the session's display when systemd starts the mixer at login before the compositor has one, bounded, and the display taken into the process |
+| `autostart.rs` | Preferences' Start at login: the XDG autostart entry written, read and removed, and what Preferences shows for it (`Login`) |
 | `signals.rs` | Unix only: `SIGTERM`, `SIGINT` and `SIGHUP` taken as a request to close, and a second one ending a close that hangs |
 | `limits.rs` | Unix only: the soft open-file limit raised at start, before a plugin's module can lower the hard one for good |
 | `widgets.rs` | what every surface shares: hover, the focus ring, the text button, tick box and radio, headings, the text field, a popover's frame |
@@ -105,6 +107,51 @@ X11 window and the kit refuses Wayland handles. With no X display it runs on Way
 that editors cannot open. winit makes one event loop a process, so the choice is made before
 trying. The later option, a separate X11 connection for editors only so the console can run
 on Wayland, is the charter's open point.
+
+**Waiting for the session's display** (Linux; `session.rs`; issue
+[#35](https://github.com/thechimaeraproject/vix-mix/issues/35)). Started at login by the
+desktop's Autostart, Vix Mix runs as a unit of the user's systemd manager
+(`app-org.chimaeraproject.vixmix@autostart.service`), and a login right after a logout can
+start it before KWin has put `DISPLAY` and `WAYLAND_DISPLAY` into the manager's environment:
+it found neither and exited 1, and the unit is not restarted. A process cannot gain a display
+after it starts, so `main`, after the command line and the uses that need no display (`ctl`,
+`--scan-bundle`, `--dump-png`) and before the event loop is made, waits for one when it has
+none and systemd itself started it (`session::should_wait`: `INVOCATION_ID` is set and
+`SYSTEMD_EXEC_PID` is this process's pid; a child of a unit's process, such as a shell in a
+terminal, inherits both with its parent's pid). Anything else (a `vix-mix` typed in a text
+console, over SSH, or in a terminal) fails at once as before and opens no window on a desktop
+it was not started in. The wait reads `systemctl --user show-environment` every 250 ms for at
+most 60 s, believing a display only once its socket is there (`$XDG_RUNTIME_DIR/<name>`,
+`/tmp/.X11-unix/X<n>`), so names a manager kept from the last session do not count; a Wayland
+display alone waits 2 s more for XWayland's, since plugin editors open only on X11, then goes
+on without it. It logs one line when it starts and one when it ends. Then `DISPLAY`,
+`WAYLAND_DISPLAY` and `XAUTHORITY` as the session has them are set in this process with
+`std::env::set_var`, which is sound there because no thread exists yet (the signal handling,
+the event loop and the host make the first), and every child (the plugin scan's, a bridged
+plugin's editor) inherits them. A manager that cannot be asked (no `systemctl`) ends the wait
+at once; a read that fails is tried again. When the 60 s run out it exits 1 with a message
+that says to start Vix Mix from the launcher once the desktop is up. A minute covers a slow
+compositor (a first login's cold caches, a GPU driver loading) and still ends a wait that will
+never be answered while the person is at the desktop.
+
+**Start at login** (Linux; `autostart.rs`; issue #35). Preferences has a switch that writes or
+removes the standard XDG autostart entry, `autostart/org.chimaeraproject.vixmix.desktop` under
+the user's configuration directory (`XDG_CONFIG_HOME` when it is absolute, else `~/.config`).
+The file is named for the app id, so Plasma's Autostart settings list the same entry as Vix
+Mix and systemd runs it as the unit above. The switch's state is the file's and nothing is
+kept in the setup: it is on when the entry is there and not hidden (`Hidden=true`, or GNOME's
+`X-GNOME-Autostart-enabled=false`, which systemd honours too), read when Preferences opens and
+after each press, so an entry made in the desktop's own settings shows as on, and turning the
+switch off removes it. The entry starts the program that is running by its absolute path,
+double-quoted in `Exec` and plain in `TryExec` as `packaging/linux/install.sh` writes them
+(a path with `"`, `` ` ``, `$`, `\`, `%` or a control character is refused with what to do; a
+program replaced while it runs, which Linux names `<path> (deleted)`, is named by its path),
+with the packaged entry's `Name`, `Comment`, `Icon` and `StartupWMClass`; it is written whole
+(a file beside it, renamed over it). A failure is a toast that says what failed and what to do.
+Under `--fake` there is no switch: a note in its place says the entry would start the real
+mixer at login. Elsewhere than Linux there is neither. A user service with `Restart=` was
+considered and not taken: the desktop's own Autostart, which the person can see and change,
+starts the mixer, and the wait covers the login that came too soon.
 
 **A signal that asks to close** (Unix; `signals.rs`; issue
 [#12](https://github.com/thechimaeraproject/vix-mix/issues/12)). `SIGTERM` (a `pkill vix-mix`,
@@ -647,7 +694,10 @@ appearance that is the frame after the unseen one, whose disabled rows cannot ho
   1024 characters; Tab goes from the field to Add and Shift+Tab back, as they read), Done. It
   holds at most 16 folders, the model's bound (`Prefs::MAX_PLUGIN_DIRS`, which `SetPrefs` keeps
   too): an Add past that sends nothing, keeps the folder in the field, and says on the toast
-  line to remove one first.
+  line to remove one first. On Linux a Login heading follows with Start at login as a tick row
+  ([The shell](#the-shell) § Start at login) and "The desktop's Autostart settings list the
+  same entry."; Tab goes from Add to it and on to Done, as they read. Under `--fake` a note
+  stands in its place. Then Done.
 
 ## The plugin browser
 
@@ -826,6 +876,12 @@ gesture sent, and what is in view is what the last frame painted whole inside it
   `the_preferences_ask_for_a_quantum_and_take_plugin_folders` (and Rescan plugins asks the
   host, says what the catalog holds, and leaves a warning of the host's on the line),
   `the_preferences_hold_at_most_sixteen_plugin_folders`,
+  `start_at_login_writes_the_autostart_entry_and_takes_it_away` (an entry in a folder of the
+  test's own: off with none, on writes it and the switch reads the file again, off removes it,
+  sends the host nothing; an entry made while Preferences was closed shows as on),
+  `start_at_login_that_cannot_write_says_so_on_the_toast_line` (and stays off),
+  `tab_goes_from_add_to_start_at_login_to_done_as_they_read` (Space on the row turns it on;
+  Shift+Tab back), `start_at_login_is_a_note_under_fake_and_absent_where_there_is_no_autostart`,
   `tab_goes_from_the_folder_field_to_its_add_button_as_they_read` (and Shift+Tab back; Add
   reached by Tab shows the focus ring, read from the frame's outlines, `Harness::outlines`, and
   loses it with the focus; Enter on Add adds the folder typed),
@@ -938,6 +994,28 @@ gesture sent, and what is in view is what the last frame painted whole inside it
   `Devices` event is `gone` on the list and `present false` on Monitor);
   `raise_is_handed_to_the_window_and_sends_nothing_to_the_host` (`ok`, the token in
   `Served::raise`, no frame asked for, no command, no toast).
+- `session.rs` (Linux), with the manager's environment and the sockets scripted:
+  `a_display_that_appears_on_the_third_poll_is_taken_with_its_xauthority` (two sleeps of
+  250 ms), `a_display_that_never_appears_ends_the_wait_at_its_bound_with_what_to_do`,
+  `a_manager_that_cannot_be_asked_ends_the_wait_at_once`,
+  `a_read_that_fails_is_tried_again_and_named_if_the_wait_runs_out`,
+  `a_display_whose_socket_is_gone_is_not_believed`,
+  `wayland_alone_waits_a_moment_for_xwayland_then_goes_on_without_it`,
+  `quoted_values_are_read_as_systemctl_meant_them` (`$'…'` with escapes, `'…'`, `"…"`),
+  `only_a_process_systemd_started_itself_waits` (the unit's own pid waits; a child of it, a
+  text console and a display already there do not).
+- `autostart.rs` (Unix), in folders of the tests' own:
+  `turning_it_on_writes_the_entry_and_off_removes_it`,
+  `an_entry_the_desktop_made_shows_as_on_and_a_hidden_one_as_off`,
+  `a_folder_that_cannot_be_written_says_what_failed_and_what_to_do`,
+  `a_path_an_entry_cannot_hold_is_refused_with_what_to_do`,
+  `the_config_folder_is_xdg_config_home_else_dot_config`,
+  `a_program_replaced_while_it_runs_is_started_at_its_path`,
+  `the_entry_names_vix_mix_as_the_packaged_entry_does_and_validates` (its `Name`, `Comment`,
+  `Icon`, `StartupWMClass` are the packaged entry's, its file name the app id, and
+  `desktop-file-validate` passes it where it is installed).
+- What the tests cannot reach: a real login that comes too soon. The by-hand pass's step 13
+  logs out and in at once, several times.
 - `ctl.rs`: the words after `ctl` are one request to the mixer this build runs, an address
   alone a read and a `watch` one that goes on; `--fake`, `--socket <path>`, `-` and `--help`;
   what is not a request says what one is without asking a mixer (nothing, a flag alone, an
