@@ -79,10 +79,12 @@ marked on its slot, and the host is polled when it asks between frames. It owns 
 audio or plugin (the host does); round 1 added telling an editor the size its window took and
 the model's bound on plugin folders (change request 10, applied 2026-11-10), closing in order
 when `SIGTERM`, `SIGINT` or `SIGHUP` asks, and its windows named for the desktop entry and
-made with the launcher's activation token (2026-11-11), and its soft open-file limit raised
+made with the launcher's activation token (2026-11-11), its soft open-file limit raised
 first of all, before a plugin's module can lower the hard one for good (2026-11-30, issue
-41); a frame for the meters alone is still
-left to it (handoff 09). Its CPU acceptance is met, read per machine as the main session ruled (0.16 to
+41), and one mixer a session (2026-11-30): the real host's process holds
+`$XDG_RUNTIME_DIR/vix-mix/mixer.lock` for its life, and a second start asks the first over
+its control socket to come forward (`raise`) and exits 0; a frame for the meters alone is
+still left to it (handoff 09). Its CPU acceptance is met, read per machine as the main session ruled (0.16 to
 0.46 %; of one core, 3.8 to 6.3 % in a release build). See
 [docs/reference/app.md](docs/reference/app.md) and
 [handoff 05](docs/handoffs/05-app.md).
@@ -159,10 +161,10 @@ where it held 64 (37). Four findings were read from that machine since: a bridge
 that throws on the audio thread aborts the mixer (the kit's issue 219), nothing stops a
 second Vix Mix (34), autostart after a quick logout and login can leave no mixer running
 (35), and a JUCE plugin cuts the open-file limit of Vix Mix and of everything it starts to
-8192 (41). A fourth batch (2026-11-30) fixed the open-file limit, raised at start (41).
-Still open in round 1: issues 16, 17, 34 and 35, the kit's issue 219, the measured figures
-of handoff 09 items 1, 2 and 5, and the by-hand check on Fedora that each fix left in its
-item.
+8192 (41). A fourth batch (2026-11-30) fixed the open-file limit, raised at start (41) and
+one mixer a session (34). Still open in round 1: issues 16, 17 and 35, the kit's issue 219,
+the measured figures of handoff 09 items 1, 2 and 5, and the by-hand check on Fedora that
+each fix left in its item.
 
 **The control from outside is implemented (2026-11-16):** `vixmix-control` owns how another
 program of the user's reads, changes and follows the console: one request a line
@@ -175,8 +177,8 @@ app owns when: the socket opened once the host has booted, requests served on th
 thread through `Host::apply` with no toast, a change told at the host's next poll whoever
 made it, a hidden window polled after a request (`Pacer::serve_soon`), and `vix-mix ctl` for
 one request, `watch` and the relay of standard input. It does not add, remove, move or
-rename anything, carry the meters, speak OSC over UDP or run on Windows, and it does not stop
-a second Vix Mix, which runs without the socket and says so (issue 34). Run by hand against
+rename anything, carry the meters, speak OSC over UDP or run on Windows; a second Vix Mix is stopped
+before it has a socket by the app's lock, and asks the first forward with `raise` (issue 34). Run by hand against
 `--fake`; on the mixer that plays, and a window woken while hidden, it is the by-hand pass's
 step 12. See [docs/reference/control.md](docs/reference/control.md),
 [docs/reference/app.md](docs/reference/app.md) § The control socket,

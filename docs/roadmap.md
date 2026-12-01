@@ -66,7 +66,7 @@ itself; an issue closes when its item is struck through in handoff 09.
 | [#16](https://github.com/thechimaeraproject/vix-mix/issues/16) | the first start: the plugin scan before the first frame, Monitor's device not picked | item 7 |
 | [#17](https://github.com/thechimaeraproject/vix-mix/issues/17) | a frame for the meters alone, to get under 5 % of one core | item 13 |
 | [#18](https://github.com/thechimaeraproject/vix-mix/issues/18) | the window's app id on Wayland and the launcher's activation token; fixed and closed 2026-11-11 | item 9, struck |
-| [#34](https://github.com/thechimaeraproject/vix-mix/issues/34) | found in daily use: nothing stops a second Vix Mix, and closing one of two aborted the other | the Goal's fifth finding, no step yet |
+| [#34](https://github.com/thechimaeraproject/vix-mix/issues/34) | found in daily use: nothing stops a second Vix Mix, and closing one of two aborted the other; fixed 2026-11-30 | the Goal's fifth finding, step 9, built |
 | [#35](https://github.com/thechimaeraproject/vix-mix/issues/35) | found in daily use: autostart after a quick logout and login starts before the session has a display, and no mixer runs | the Goal's sixth finding, no step yet |
 | [kit #219](https://github.com/thechimaeraproject/chimaeraproject-kit/issues/219) | found in daily use: a plugin that throws out of `process` aborts the mixer; the kit's `vst3-host` to fix, a `kit bump` here | the Goal's fourth finding |
 | [#41](https://github.com/thechimaeraproject/vix-mix/issues/41) | found in daily use: a JUCE plugin, as its module loads, cuts the open-file limit of Vix Mix and of everything it starts to 8192, soft and hard; fixed 2026-11-30: the soft limit is raised at start, so the plugin finds nothing to lower | the Goal's seventh finding, step 8, built |
@@ -97,6 +97,3 @@ Beside round 1, one lane the first build did not plan, taken with the user on 20
   same addresses, for the controllers that speak only OSC; a transport on Windows.
 - **A Stream Deck plugin** against the control socket: the user's own to write
   ([cookbook/control-from-outside.md](cookbook/control-from-outside.md) step 7).
-- **One Vix Mix at a time** ([#34](https://github.com/thechimaeraproject/vix-mix/issues/34)):
-  a second one now runs without the control socket and says so; stopping it, and bringing
-  the first forward, can build on the socket's lock and one more request.

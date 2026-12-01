@@ -2,9 +2,10 @@
 //!
 //! A request is one line, `verb address [value]` ([`parse`]); an address names a value of the
 //! setup ([`resolve`], [`leaves`]); [`plan`] says what the request asks of the mixer: values
-//! to print, commands to apply, or addresses to follow. Every command a request can send is
-//! one the window's switches and faders send, so nothing here changes what the mixer does,
-//! only who may ask.
+//! to print, commands to apply, addresses to follow, or the window brought forward (`raise`,
+//! which a second start of Vix Mix sends the first). Every command a request can send is one
+//! the window's switches and faders send, so nothing here changes what the mixer does, only
+//! who may ask.
 //!
 //! **Data in, data out.** This crate depends on the model and on nothing else of the
 //! workspace: it holds no host, no window and no audio. What applies a command is behind a
@@ -33,8 +34,8 @@ pub use client::{Answer, ClientError, Sender, Session};
 pub use console::Console;
 pub use request::{NO_DEVICE, Plan, Request, TOP_DB, Verb, parse, plan};
 pub use service::{
-    Client, ClientId, Connector, Full, INBOX, MAX_CLIENTS, MAX_LINE, MAX_WATCHES, OUTBOX, Requests,
-    SERVE_BUDGET, Served, Service, Target, service,
+    Client, ClientId, Connector, Full, INBOX, MAX_CLIENTS, MAX_LINE, MAX_WATCHES, OUTBOX, Raise,
+    Requests, SERVE_BUDGET, Served, Service, Target, service,
 };
 #[cfg(unix)]
 pub use socket::{

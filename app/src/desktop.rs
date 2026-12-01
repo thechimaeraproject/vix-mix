@@ -16,7 +16,20 @@
 //! is handed only the Wayland token, which it cannot use: there the desktop ends the feedback
 //! itself, when the window of the entry's class appears.
 //!
-//! Linux only; elsewhere each function hands back what it was given.
+//! **Brought forward** ([`Forward`], issue 34): a second start of Vix Mix asks the running one
+//! over its control socket (`raise`), and the window un-minimises, asks for the focus, and, if
+//! it does not have it at once, asks for the user's attention, which it lets go of once it is
+//! focused. This is all winit offers a window that exists: on X11 it un-minimises and asks for
+//! the focus with `_NET_ACTIVE_WINDOW` from an application with no timestamp, which a window
+//! manager that prevents focus stealing may refuse (KWin then marks the window as demanding
+//! attention), and the attention is the urgency hint; on Wayland it can neither un-minimise
+//! nor take the focus, and the attention is an activation token of its own, which a compositor
+//! shows as the window demanding attention. winit uses a launcher's activation token only when
+//! it makes a window, so the token a `raise` carries is not used here (it is logged): an X11
+//! window would need `_NET_STARTUP_ID` set on it, and a Wayland one `xdg_activation_v1`'s
+//! `activate`, neither of which winit exposes for a window that exists.
+//!
+//! Linux only, the names and the token; elsewhere each function hands back what it was given.
 
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{ActivationToken, WindowAttributes};
@@ -95,11 +108,130 @@ pub fn launched(attributes: WindowAttributes, token: Option<ActivationToken>) ->
     }
 }
 
+/// What bringing a window forward needs of it: winit's `Window`, or a fake in the tests.
+pub trait Front {
+    fn minimized(&self) -> bool;
+    /// Un-minimise it.
+    fn restore(&self);
+    /// Ask for the focus.
+    fn focus(&self);
+    fn has_focus(&self) -> bool;
+    /// Ask for the user's attention, or stop asking.
+    fn attention(&self, on: bool);
+}
+
+impl Front for winit::window::Window {
+    fn minimized(&self) -> bool {
+        self.is_minimized() == Some(true)
+    }
+    fn restore(&self) {
+        self.set_minimized(false);
+    }
+    fn focus(&self) {
+        self.focus_window();
+    }
+    fn has_focus(&self) -> bool {
+        winit::window::Window::has_focus(self)
+    }
+    fn attention(&self, on: bool) {
+        self.request_user_attention(on.then_some(winit::window::UserAttentionType::Informational));
+    }
+}
+
+/// Bringing the console's window forward when another start of Vix Mix asks (`raise`), and
+/// letting go of the attention it asked for once it has the focus.
+#[derive(Debug, Default)]
+pub struct Forward {
+    /// Attention was asked for and not yet let go of.
+    asking: bool,
+}
+
+impl Forward {
+    /// Un-minimises `window`, asks for the focus, and asks for attention unless it has the
+    /// focus already. `token` is the activation token the request carried, which winit cannot
+    /// use on a window that exists (the module says what it would take).
+    pub fn raise(&mut self, window: &dyn Front, token: Option<&str>) {
+        if let Some(token) = token {
+            log::debug!(
+                "asked to come forward with the activation token `{token}`, which winit can use only when it makes a window: asking for the focus without it"
+            );
+        }
+        if window.minimized() {
+            window.restore();
+        }
+        window.focus();
+        if !window.has_focus() {
+            window.attention(true);
+            self.asking = true;
+        }
+    }
+
+    /// The window's focus changed: once it has it, the attention asked for is let go of.
+    pub fn focused(&mut self, window: &dyn Front, focused: bool) {
+        if focused && self.asking {
+            window.attention(false);
+            self.asking = false;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use std::cell::{Cell, RefCell};
     use std::path::Path;
 
     use super::*;
+
+    /// A window that records what it was asked, and is focused when the test says so.
+    #[derive(Default)]
+    struct Fake {
+        minimized: Cell<bool>,
+        focused: Cell<bool>,
+        asked: RefCell<Vec<&'static str>>,
+    }
+
+    impl Front for Fake {
+        fn minimized(&self) -> bool {
+            self.minimized.get()
+        }
+        fn restore(&self) {
+            self.minimized.set(false);
+            self.asked.borrow_mut().push("restore");
+        }
+        fn focus(&self) {
+            self.asked.borrow_mut().push("focus");
+        }
+        fn has_focus(&self) -> bool {
+            self.focused.get()
+        }
+        fn attention(&self, on: bool) {
+            self.asked
+                .borrow_mut()
+                .push(if on { "attention" } else { "attention off" });
+        }
+    }
+
+    #[test]
+    fn a_window_asked_forward_restores_asks_for_focus_and_for_attention_until_it_has_it() {
+        let window = Fake::default();
+        window.minimized.set(true);
+        let mut forward = Forward::default();
+        forward.raise(&window, Some("kwin-7f3a"));
+        assert_eq!(*window.asked.borrow(), ["restore", "focus", "attention"]);
+        assert!(!window.minimized());
+        // Focused (the desktop granted it, or the user clicked): the attention goes, once.
+        forward.focused(&window, true);
+        forward.focused(&window, true);
+        assert_eq!(window.asked.borrow().last(), Some(&"attention off"));
+        assert_eq!(window.asked.borrow().len(), 4);
+
+        // Already in front and focused: asked for the focus, and nothing more.
+        let window = Fake::default();
+        window.focused.set(true);
+        forward.raise(&window, None);
+        forward.focused(&window, true);
+        assert_eq!(*window.asked.borrow(), ["focus"]);
+    }
 
     #[test]
     fn the_desktop_entry_and_the_windows_name_each_other() {

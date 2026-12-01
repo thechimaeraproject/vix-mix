@@ -150,6 +150,15 @@ fn a_request_prints_its_answer_and_exits_0() {
         (stdout(&again).as_str(), again.status.code()),
         ("", Some(0))
     );
+
+    // Asked to bring its window forward: carried out, nothing to print.
+    let raised = mixer.ask(&["raise"]);
+    assert_eq!(
+        (stdout(&raised).as_str(), raised.status.code()),
+        ("", Some(0)),
+        "{}",
+        stderr(&raised)
+    );
 }
 
 #[test]

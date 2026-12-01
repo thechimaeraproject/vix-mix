@@ -6,8 +6,10 @@
 //!
 //! **Who.** One mixer holds a socket. [`Listener::open`] takes a lock on a file beside it
 //! (`control.lock`) and keeps it for as long as it listens; the kernel lets it go when the
-//! process ends, however it ends. A second mixer finds the lock held and is refused
-//! ([`ListenError::Held`]); the first is left as it is. Only the holder removes a socket file
+//! process ends, however it ends. A second listener at the same path (a second `--fake`, or
+//! two mixers given one path in [`SOCKET_ENV`]; a second real mixer never gets this far, the
+//! app's own lock stops it first) finds the lock held and is refused ([`ListenError::Held`]);
+//! the first is left as it is. Only the holder removes a socket file
 //! a dead mixer left behind.
 //!
 //! **Whose.** The directory, when this makes it, is the user's alone (0700), and so is the
@@ -88,7 +90,7 @@ pub fn socket_path_from_env(profile: &str) -> Result<PathBuf, String> {
 #[derive(Debug, thiserror::Error)]
 pub enum ListenError {
     #[error(
-        "another Vix Mix holds the control socket at {path}: this one runs without it, so `vix-mix ctl` and every controller reach the other; close one of the two"
+        "another Vix Mix holds the control socket at {path} (a second `vix-mix --fake`, or a mixer given the same path in {SOCKET_ENV}): this one runs without it, so `vix-mix ctl` and every controller reach the other; close one of the two, or give this one a path of its own in {SOCKET_ENV}"
     )]
     Held { path: PathBuf },
     #[error(
@@ -112,7 +114,7 @@ type Open = Arc<Mutex<Vec<(u64, UnixStream)>>>;
 /// and removes the socket file; the lock goes with it.
 pub struct Listener {
     path: PathBuf,
-    /// Held for as long as this listens: what makes a second mixer leave the socket alone.
+    /// Held for as long as this listens: what makes a second listener leave the socket alone.
     _lock: File,
     stop: Arc<AtomicBool>,
     open: Open,

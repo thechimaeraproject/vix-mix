@@ -209,8 +209,17 @@ same command again brings you back. Then, each with its expectation:
 - **Pull a device out** while `vix-mix ctl watch /out` runs: it prints
   `/out/<the device> gone`, and `vix-mix ctl get /mix/monitor/device/present` reads `false`
   if it was Monitor's; plugged back, it is listed again and `present` is `true`.
+- **Start it again from the launcher** while it runs, with its window minimised or behind
+  another: still one process (`pgrep -c -x vix-mix` prints `1`), one set of `vix-mix.*` nodes
+  (`pw-cli ls Node | grep -c 'node.name = "vix-mix'` reads what it read before), and the first
+  window comes forward. Write down which it did: in front with the focus, or only marked in
+  the task manager as wanting attention (what KWin does when it refuses a focus request), and
+  whether the launch's bouncing cursor stayed until its timeout. From a terminal, `vix-mix`
+  says `Vix Mix is already running (process N): asked its window to come forward, and started
+  nothing more` and `echo $?` prints `0`; `vix-mix ctl raise` asks the same.
 - Quit Vix Mix: the `watch` says the mixer closed and ends, `vix-mix ctl get /` exits 3, and
-  `ls $XDG_RUNTIME_DIR/vix-mix/` shows the lock file and no socket.
+  `ls $XDG_RUNTIME_DIR/vix-mix/` shows the lock files (`control.lock`, `mixer.lock`) and no
+  socket.
 
 ## 13. How you know it worked
 
