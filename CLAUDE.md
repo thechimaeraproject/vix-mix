@@ -79,7 +79,9 @@ marked on its slot, and the host is polled when it asks between frames. It owns 
 audio or plugin (the host does); round 1 added telling an editor the size its window took and
 the model's bound on plugin folders (change request 10, applied 2026-11-10), closing in order
 when `SIGTERM`, `SIGINT` or `SIGHUP` asks, and its windows named for the desktop entry and
-made with the launcher's activation token (2026-11-11); a frame for the meters alone is still
+made with the launcher's activation token (2026-11-11), and its soft open-file limit raised
+first of all, before a plugin's module can lower the hard one for good (2026-11-30, issue
+41); a frame for the meters alone is still
 left to it (handoff 09). Its CPU acceptance is met, read per machine as the main session ruled (0.16 to
 0.46 %; of one core, 3.8 to 6.3 % in a release build). See
 [docs/reference/app.md](docs/reference/app.md) and
@@ -153,13 +155,14 @@ started again the instant it quit takes a playing app back on the PipeWire Fedor
 where it breaks (Ubuntu 24.04's, which CI runs) the break is that PipeWire's. A third batch
 (2026-11-13) fixed what daily use found after the pass: the window's device asks wgpu for
 small memory blocks, so it holds 4 MiB of an NVIDIA card's 256 MiB CPU-visible window (BAR1)
-where it held 64 (37). Four findings read from that machine since have no step yet: a
-bridged plugin that throws on the audio thread aborts the mixer (the kit's issue 219),
-nothing stops a second Vix Mix (34), autostart after a quick logout and login can leave no
-mixer running (35), and a JUCE plugin cuts the open-file limit of Vix Mix and of everything
-it starts to 8192 (41). Still open in round 1: issues 16, 17, 34, 35 and 41, the kit's issue
-219, the measured figures of handoff 09 items 1, 2 and 5, and the by-hand check on Fedora
-that each fix left in its item.
+where it held 64 (37). Four findings were read from that machine since: a bridged plugin
+that throws on the audio thread aborts the mixer (the kit's issue 219), nothing stops a
+second Vix Mix (34), autostart after a quick logout and login can leave no mixer running
+(35), and a JUCE plugin cuts the open-file limit of Vix Mix and of everything it starts to
+8192 (41). A fourth batch (2026-11-30) fixed the open-file limit, raised at start (41).
+Still open in round 1: issues 16, 17, 34 and 35, the kit's issue 219, the measured figures
+of handoff 09 items 1, 2 and 5, and the by-hand check on Fedora that each fix left in its
+item.
 
 **The control from outside is implemented (2026-11-16):** `vixmix-control` owns how another
 program of the user's reads, changes and follows the console: one request a line

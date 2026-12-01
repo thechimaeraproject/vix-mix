@@ -44,6 +44,7 @@ close. Its tests also take `vixmix-plugins`, because their
 | `editors.rs` | the plugin editor windows, made by an `Opener` and driven through `EditorWindow` (winit's in the app, a fake in the tests): open, resize, close through the host, titles |
 | `desktop.rs` | what the desktop knows a window by: the Wayland app id and the X11 class that tie it to the desktop entry, and the launcher's activation token, read once and taken out of the environment |
 | `signals.rs` | Unix only: `SIGTERM`, `SIGINT` and `SIGHUP` taken as a request to close, and a second one ending a close that hangs |
+| `limits.rs` | Unix only: the soft open-file limit raised at start, before a plugin's module can lower the hard one for good |
 | `widgets.rs` | what every surface shares: hover, the focus ring, the text button, tick box and radio, headings, the text field, a popover's frame |
 | `meters.rs` | the model's taper as the kit's `Taper`, a linear peak read on it, the console's bars (the kit's `PeakHold`) by channel and mix, the hold's timings |
 | `icons.rs` | prototype v5's SVG icons, read once and followed with egui's painter, stroked or filled |
@@ -117,6 +118,25 @@ served once it has. A second signal, while the close has not ended the process, 
 signal always did, so a close that hangs can still be stopped without `kill -9`. `SIGKILL`
 cannot be taken and still leaves everything where it stood. If the signals cannot be taken, a
 warning says so and what to do instead (close the window).
+
+**The open-file limit** (Unix; `limits.rs`; issue
+[#41](https://github.com/thechimaeraproject/vix-mix/issues/41)). A process has a soft limit
+on its open files, the one enforced, and a hard one, the most the soft one may be raised to;
+a hard limit once lowered cannot be raised again, and every program the process starts
+inherits both. A desktop session starts a program at a soft limit of 1024. A plugin built
+with JUCE, as its module loads into a process whose soft limit is below 8192, sets both
+limits to 8192, and plugins load into this process: one such plugin cut Vix Mix to 8192 for
+the rest of its run, and with it the hosts of its bridged Windows plugins and the Wine
+server they started, which ran out of files. So `main` raises the soft limit first of all,
+whatever the run is for (`limits::raise_open_files`): to 65536, or to the hard limit where
+that is lower, and a soft limit already there is left alone. A JUCE plugin then finds it
+high enough and changes nothing, and the hard limit is never touched, so what Vix Mix starts
+has the hard limit the session gave. It is not raised to the hard limit itself, because
+what Vix Mix starts inherits the soft one too: a program that walks every file number it
+could hold, or sizes a table by it, pays for a limit in the millions, and some systems give
+a hard limit near a thousand million. The plugin scan's children (`--scan-bundle`) inherit
+the raised limit. A limit that cannot be raised is a warning that says what a JUCE plugin
+will then do and how to start Vix Mix with a higher one.
 
 **What the desktop knows a window by** (Linux; `desktop.rs`; issue
 [#18](https://github.com/thechimaeraproject/vix-mix/issues/18)). The console's window and
@@ -877,6 +897,15 @@ gesture sent, and what is in view is what the last frame painted whole inside it
   test program run again as its child): for each of `SIGTERM`, `SIGINT` and `SIGHUP`, a
   process that took the signals and never closes says which one asked and lives on, and a
   second one ends it as that signal does.
+- `limits.rs` (Unix): the limit asked for from the session's 1024 is 65536, a lower hard
+  limit is the ceiling, a limit already there is left alone, and wherever the hard limit
+  allows it the result is at or above the 8192 a JUCE plugin would otherwise force; the test
+  program itself ends with the limit asked for, its hard limit untouched, and a second call
+  changes nothing.
+- `tests/open_files.rs` (Linux), the binary itself (`CARGO_BIN_EXE_vix-mix`), started by a
+  shell that first lowers its soft limit to 1024, as `vix-mix ctl -` against a socket the test
+  greets it on: while it runs, `/proc/<pid>/limits` reads a soft limit of 65536 (or the hard
+  limit where that is lower) and the hard limit the test itself has.
 - `desktop.rs`: the desktop entry is found under the Wayland app id, its `StartupWMClass` is
   the X11 class, its icon is the app id, and it says `StartupNotify=true`.
 
