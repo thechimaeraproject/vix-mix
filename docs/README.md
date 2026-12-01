@@ -27,7 +27,7 @@ Every doc belongs to one class, and the class says how much to trust it:
 **Maintenance rules.** When a doc and the code disagree, one of them is fixed in the same
 commit — no dead notes. A reference names the exact check, type or behaviour, never a metaphor
 for it. A cookbook's last step is always *How you know it worked*. A handoff's first line is its
-status. `kit-check-docs` (`dev check-docs`, inside `dev check`) holds this index and every doc
+status. `kit-check-docs` (`./dev.sh check-docs`, inside `./dev.sh check`) holds this index and every doc
 in it to
 [the kit's standard](https://github.com/thechimaeraproject/chimaeraproject-kit/blob/master/handbook/reference/docs.md)
 on every push and in CI.

@@ -265,7 +265,7 @@ Every expectation above held on the Fedora machine in one sitting, and reference
 § Latency carries the measured figures. Then run, in the checkout:
 
 ```bash
-dev check
+./dev.sh check
 ```
 
 and it ends with every gate passing. Anything that did not hold is a finding: write it into the

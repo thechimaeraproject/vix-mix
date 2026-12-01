@@ -132,7 +132,7 @@ cargo install --path app --locked && packaging/linux/install.sh   # install it a
 To work on it, install the kit's tooling once with `npm install`, then:
 
 ```bash
-dev check                             # format check, clippy, tests and the docs check
+./dev.sh check                        # format check, clippy, tests and the docs check
 kit doctor                            # finds problems in your checkout and says how to fix each
 ```
 

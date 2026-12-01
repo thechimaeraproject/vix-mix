@@ -132,11 +132,11 @@ against the headless daemon on Linux; the Fedora pass ran on 2026-11-10 (handoff
 [handoff 08](docs/handoffs/08-packaging-and-first-real-test.md) put the desktop entry, a
 scalable icon in the console's colours and the AppStream metadata, under one id
 (`org.chimaeraproject.vixmix`), in `packaging/linux/` with `install.sh`, and the release tarball
-in `scripts/package/linux-tarball.sh` (`dev package`): Vix Mix installs after
+in `scripts/package/linux-tarball.sh` (`./dev.sh package`): Vix Mix installs after
 `cargo install --path app --locked` or from the tarball, into `~/.local` or `/usr/local`, proven
 in the Ubuntu container. The charter's packaging finding recommends native, not Flatpak, and
 the user took it (2026-11-10): an RPM (`packaging/linux/vix-mix.spec`, built from a source
-tarball with every crate vendored by `scripts/package/rpm.sh`, `dev rpm`), which
+tarball with every crate vendored by `scripts/package/rpm.sh`, `./dev.sh rpm`), which
 `.github/workflows/linux-build.yml` builds in a Fedora container beside the tarball after every
 merge; a COPR once public. It does not own what the by-hand pass found: that
 pass (handoff 08 step 4) ran as hours of daily use on Fedora KDE from the RPM, and
@@ -299,8 +299,9 @@ through the git CLI (`.cargo/config.toml`), with this machine's credentials. Dev
 their dependencies, so the first build after a dependency changes is the slow one.
 
 ```
-npm install                          # once: the kit's tooling (dev, the hooks, kit-check-docs)
-dev check                            # every gate in order: fmt, clippy, test, check-docs; kit push runs it
+npm install                          # once: the kit's tooling (dev.sh's tasks, the hooks, kit-check-docs)
+./dev.sh check                       # every gate in order: fmt, clippy, test, check-docs; kit push runs it.
+                                     # There is no `dev` on PATH: never `npx dev`, a public npm package
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
