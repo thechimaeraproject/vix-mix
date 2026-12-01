@@ -39,6 +39,9 @@ chimaeraproject-egui-audio.workspace = true
 # runs the shutdown order as closing the window does. Unix only: Windows asks through the window.
 [target.'cfg(unix)'.dependencies]
 signal-hook = "0.4"
+# The open-file limit read and raised at start (`limits.rs`), before a plugin can lower it for
+# good. Already in the lock for vixmix-plugins.
+libc = "0.2"
 
 [dev-dependencies]
 # The tests' `Recorder` wraps `FakeHost` and implements `Host`, whose `catalog` names the

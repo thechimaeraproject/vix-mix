@@ -1,6 +1,6 @@
 # Roadmap
 
-**As of 2026-11-07.** What is built, what is next, and what the docs name that nobody has
+**As of 2026-11-30.** What is built, what is next, and what the docs name that nobody has
 built. A lane that ships flips its rows here in the same commit as its handoff's status line;
 the [build map](build-map.md) holds the order and the conflict rules.
 
@@ -69,7 +69,7 @@ itself; an issue closes when its item is struck through in handoff 09.
 | [#34](https://github.com/thechimaeraproject/vix-mix/issues/34) | found in daily use: nothing stops a second Vix Mix, and closing one of two aborted the other | the Goal's fifth finding, no step yet |
 | [#35](https://github.com/thechimaeraproject/vix-mix/issues/35) | found in daily use: autostart after a quick logout and login starts before the session has a display, and no mixer runs | the Goal's sixth finding, no step yet |
 | [kit #219](https://github.com/thechimaeraproject/chimaeraproject-kit/issues/219) | found in daily use: a plugin that throws out of `process` aborts the mixer; the kit's `vst3-host` to fix, a `kit bump` here | the Goal's fourth finding |
-| [#41](https://github.com/thechimaeraproject/vix-mix/issues/41) | found in daily use: a JUCE plugin, as its module loads, cuts the open-file limit of Vix Mix and of everything it starts to 8192, soft and hard | the Goal's seventh finding, no step yet |
+| [#41](https://github.com/thechimaeraproject/vix-mix/issues/41) | found in daily use: a JUCE plugin, as its module loads, cuts the open-file limit of Vix Mix and of everything it starts to 8192, soft and hard; fixed 2026-11-30: the soft limit is raised at start, so the plugin finds nothing to lower | the Goal's seventh finding, step 8, built |
 
 Beside round 1, one lane the first build did not plan, taken with the user on 2026-11-16:
 

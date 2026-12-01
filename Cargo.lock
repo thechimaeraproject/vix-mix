@@ -3330,6 +3330,7 @@ dependencies = [
  "egui-wgpu",
  "egui-winit",
  "env_logger",
+ "libc",
  "log",
  "png",
  "pollster",

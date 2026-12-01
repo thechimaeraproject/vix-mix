@@ -1,7 +1,9 @@
 # 09 — Round 1 fixes
 
 **Record — in progress: the first pass ran on 2026-11-10 (handoff 08 step 4) and wrote the
-Goal; its fixes are steps 5 and 6, and step 7 fixes what daily use found on 2026-11-13.** The pass was hours of daily use on Inochi (Fedora KDE, the
+Goal; its fixes are steps 5 and 6, step 7 fixes what daily use found on 2026-11-13, and the
+steps from 8 on (2026-11-30) fix what was read from the machine since and the items this
+round still held, each as it lands.** The pass was hours of daily use on Inochi (Fedora KDE, the
 RPM built from commit `6c8bb3e`), not the cookbook step by step. This handoff also holds what
 the earlier lanes left open for it, each numbered under [Open going in](#open-going-in) with
 where it lives and what to check: one that held or was fixed is struck through with the date,
@@ -41,8 +43,9 @@ Daily use after the pass found a third, on 2026-11-13:
    64 MiB mapping kept for its whole run, of about 97 MiB used on the idle desktop. Expected: a
    window that draws a few thousand vertices a frame to hold a few megabytes. Step 7.
 
-Four more have no step yet. Three were read on 2026-11-11 from the journal and the core dumps
-of the same days' use on Inochi, and the fourth on 2026-11-21:
+Four more were read from the machine since, three on 2026-11-11 from the journal and the
+core dumps of the same days' use on Inochi, and the fourth on 2026-11-21. Each names its
+step where it has one:
 
 4. **A bridged plugin that throws on the audio thread aborts Vix Mix**
    ([chimaeraproject-kit#219](https://github.com/thechimaeraproject/chimaeraproject-kit/issues/219)).
@@ -77,7 +80,7 @@ of the same days' use on Inochi, and the fourth on 2026-11-21:
    limit is below that, and a hard limit once lowered cannot be raised again. Expected:
    loading a plugin leaves the limit of Vix Mix and of what it starts as the session gave it.
    Until it is fixed, a systemd drop-in on Inochi starts Vix Mix's unit with a soft limit of
-   65536.
+   65536. Step 8.
 
 What the user saw hold in that pass is struck through below (items 6, 8, 11 and 12). The pass
 measured nothing: the figures of items 1, 2 and 5 are still to take. Going in, the goal was the
@@ -160,6 +163,22 @@ here.
    byte for byte the reference. Still to do by hand on Fedora: with the fixed RPM installed
    and running as the mixer, the issue's two commands show a 4 MiB mapping and BAR1 about
    60 MiB lower on the idle desktop.
+8. **A soft open-file limit raised before a plugin can lower the hard one**
+   ([#41](https://github.com/thechimaeraproject/vix-mix/issues/41)): the app
+   ([reference/app.md](../reference/app.md) § The shell; `app/src/limits.rs`). JUCE lowers
+   both limits to 8192 only where the soft one is below that, so `main` raises the soft limit
+   first of all, whatever the run is for, and a plugin loaded later finds nothing to lower;
+   the hard limit is never touched, and the scan's children and every program a plugin starts
+   inherit both. Built 2026-11-30: the soft limit goes to 65536, or to the hard limit where
+   that is lower, and one already there is left alone. Not to the hard limit itself, which
+   the issue suggested: what Vix Mix starts inherits the soft limit too, a program that walks
+   every file number it could hold pays for one in the millions, and 65536 is what the
+   drop-in on Inochi has run with since 2026-11-21. Tests hold the choice of limit, and the
+   program itself is started at 1024 and read from `/proc` while it runs. Still to do by hand
+   on Fedora: with the fixed RPM installed and the drop-in gone (inochi-bootstrap's
+   `10-nofile.conf` for Vix Mix's unit), start Vix Mix with a JUCE plugin among its plugins:
+   `grep 'open files' /proc/$(pgrep -x vix-mix)/limits` reads 65536 and 1048576, and the
+   same line of a yabridge host's `limits` still has the hard limit 1048576.
 
 ## Open going in
 

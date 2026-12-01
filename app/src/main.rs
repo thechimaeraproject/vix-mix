@@ -11,7 +11,8 @@
 //! between frames and what it does with a frame's gestures; [`editors`] the plugin editor
 //! windows; [`control`] the control socket served against the host; [`desktop`] what the
 //! desktop knows a window by (its name, the launcher's activation token); `signals` (Unix)
-//! the signals that ask the window to close; [`capture`] the look gate's offscreen frame.
+//! the signals that ask the window to close; `limits` (Unix) the open-file limit the process
+//! keeps; [`capture`] the look gate's offscreen frame.
 //!
 //! The command line is for checks, not for users: `--fake` runs against `FakeHost` (prototype
 //! v5's example data and simulated meters) instead of the real host,
@@ -39,6 +40,8 @@ mod editors;
 mod fader;
 mod gpu;
 mod icons;
+#[cfg(unix)]
+mod limits;
 mod meters;
 mod pacing;
 mod popover;
@@ -169,6 +172,9 @@ fn plugin_scan() -> Describe {
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    // First of all, whatever this run is for: nothing has loaded a plugin's module yet.
+    #[cfg(unix)]
+    keep_the_open_file_limit();
     let args: Vec<String> = std::env::args().skip(1).collect();
     // The control socket's command, before any flag is read: no window, no host, and what
     // follows it is a request, not flags.
@@ -216,6 +222,26 @@ fn main() {
     if let Some(problem) = app.failure() {
         eprintln!("vix-mix: {problem}");
         std::process::exit(1);
+    }
+}
+
+/// Raises the soft open-file limit while no plugin's module is loaded, so a plugin that lowers
+/// a low limit for good finds nothing to lower ([`limits`]). The plugin scan's children and
+/// every program a plugin starts inherit what this leaves.
+#[cfg(unix)]
+fn keep_the_open_file_limit() {
+    match limits::raise_open_files() {
+        Ok(files) => log::debug!(
+            "the open-file limit is {} (it was {}; the hard limit, {}, is as the session gave it)",
+            files.now,
+            files.was,
+            files.hard
+        ),
+        Err(error) => log::warn!(
+            "the open-file limit could not be raised ({error}): a plugin built with JUCE lowers a limit below 8192 to 8192 for good as it loads, for Vix Mix and for every program it starts; start Vix Mix with a soft limit of {} (`ulimit -S -n {}` in the shell that starts it, or `LimitNOFILE=` in its systemd unit)",
+            limits::OPEN_FILES,
+            limits::OPEN_FILES
+        ),
     }
 }
 
