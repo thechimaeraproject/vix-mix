@@ -26,10 +26,11 @@ close. Its tests also take `vixmix-plugins`, because their
 
 | File | What it is |
 |---|---|
-| `main.rs` | the command line, the event loop (X11 on Linux), or the capture, or the plugin scan's child (`--scan-bundle`), or the control socket's command (`ctl`); how the real host scans (`plugin_scan`) |
+| `main.rs` | the command line, the real host's lock taken first (`guard`), the event loop (X11 on Linux), or the capture, or the plugin scan's child (`--scan-bundle`), or the control socket's command (`ctl`); how the real host scans (`plugin_scan`) |
+| `guard.rs` | one mixer a session: the lock the real host's process holds (`claim_or_exit`, `claim_at`, `Guard`), where it is (`lock_path`), what it says of its holder, and a second start asking the first forward over its control socket |
 | `app.rs` | the winit `ApplicationHandler`: the host and its polls, the window, the editor windows, one frame (or, hidden, one tick without a frame) at a time, the loop's own events (`Asked`: close, or a control request waiting), what the window's events say of whether it can be seen, egui's viewport facts, the window's least size |
 | `pacing.rs` | when the next frame comes (`Pacer`, `pacing::plan`): the 60 Hz grid, input under the same cap, a refused frame's slot, the hidden window's ticks, the host's own polls between frames, the poll after a change from outside (`serve_soon`) |
-| `control.rs` | the control socket in the window (`Control`): which profile's socket is opened, the requests served against the host, the window's one poll of the host (`control::poll`), which tells the socket's followers |
+| `control.rs` | the control socket in the window (`Control`): which profile's socket is opened and where it listens (`Control::socket`, for the lock), the requests served against the host, a `raise` handed back to the window, the window's one poll of the host (`control::poll`), which tells the socket's followers |
 | `ctl.rs` | `vix-mix ctl`: which mixer to ask, one request and its answer, `watch` until stopped, `-` as a relay of standard input and output, the exit codes |
 | `shell.rs` | the window's state between frames (`Shell`), what it takes from the host's events (`Shell::events`) and what it does with a frame's `Intent`s: commands applied, refusals to the toast line, popovers opened and closed, Undo, stars and a rescan through the host, editors queued and then opened (`open_editors`) |
 | `ui.rs` | what a frame draws and senses: the header and its display, the banner, the console, the open popover, the toast line |
@@ -42,7 +43,7 @@ close. Its tests also take `vixmix-plugins`, because their
 | `browser.rs` | the plugin browser: the search, the nav and its counts, the list grouped A to Z, stars, the footer; the list and the nav kept between frames, and only the rows in view drawn |
 | `toast.rs` | the toast line, and the Undo command a toast carries |
 | `editors.rs` | the plugin editor windows, made by an `Opener` and driven through `EditorWindow` (winit's in the app, a fake in the tests): open, resize, close through the host, titles |
-| `desktop.rs` | what the desktop knows a window by: the Wayland app id and the X11 class that tie it to the desktop entry, and the launcher's activation token, read once and taken out of the environment |
+| `desktop.rs` | what the desktop knows a window by: the Wayland app id and the X11 class that tie it to the desktop entry, and the launcher's activation token, read once and taken out of the environment; bringing the window forward when a second start asks (`Forward`, over the `Front` a window offers) |
 | `signals.rs` | Unix only: `SIGTERM`, `SIGINT` and `SIGHUP` taken as a request to close, and a second one ending a close that hangs |
 | `limits.rs` | Unix only: the soft open-file limit raised at start, before a plugin's module can lower the hard one for good |
 | `widgets.rs` | what every surface shares: hover, the focus ring, the text button, tick box and radio, headings, the text field, a popover's frame |
@@ -155,6 +156,70 @@ running Vix Mix on 2026-11-11), which an XWayland window cannot use: there KWin 
 feedback itself when a window of the launched entry is activated, and it finds ours through
 `StartupWMClass`.
 
+**One mixer a session** (`guard.rs`; issue
+[#34](https://github.com/thechimaeraproject/vix-mix/issues/34)). Two real mixers boot from the
+same setup, connect to PipeWire under the same name with the same node names, each route every
+app it finds into its own sinks and each save the setup on its own debounce; on 2026-11-10 one
+started by Plasma's Autostart and one from the launcher ran side by side for two hours. So
+before anything else, for the real host only (not `--fake`, `--dump-png`, `--scan-bundle` or
+`ctl`), `main` takes a lock (`guard::claim_or_exit`), before the event loop, a window, a
+PipeWire connection or a plugin scan exists, and the `App` keeps it until the process ends;
+the kernel lets it go however the process ends, so a mixer that crashed stops nothing.
+
+- **Where.** `$XDG_RUNTIME_DIR/vix-mix/mixer.lock` (`guard::lock_path`), one for the session
+  whatever the configuration profile: two real mixers fight over PipeWire and the desktop's
+  apps whichever setup each loads, so a debug build's real host is refused while the
+  installed mixer runs too (`--fake` is not). With no runtime directory, and on Windows, it
+  is `mixer.lock` in the profile's configuration directory, since the setup file is then what
+  two would share. The directory is made the user's alone (0700) when it is missing.
+- **What it says.** The holder writes its process id when it takes it, and the path of its
+  control socket once that is open (`Guard::announce`, called by `resumed` after
+  `Control::open`): the running mixer may be under another profile than the start that finds
+  it, or have its socket where `VIXMIX_CONTROL_SOCKET` put it, so a second start reads the path
+  from the lock and does not work it out again.
+- **A second start** finds the lock held and starts nothing: no event loop, no window, no host.
+  It reads the socket's path from the lock (waiting up to `KNOCK_WAIT`, 5 s, for a mixer still
+  booting to open it), sends `raise` with the activation token its launcher handed it
+  (`DESKTOP_STARTUP_ID`, else `XDG_ACTIVATION_TOKEN`; one that is not a single word is left
+  out), says on standard error `vix-mix: Vix Mix is already running (process N): asked its
+  window to come forward, and started nothing more`, and exits 0: to a launcher the start
+  succeeded, and a restart policy does not loop on it. When the running mixer cannot be
+  reached (still booting past the wait, its socket not open, an older Vix Mix with no
+  `raise`) it says so with what to do (switch to its window from the task manager, or quit it
+  first) and still exits 0 having started nothing.
+- **When the lock cannot be taken** (no directory for it, a file that cannot be made) the
+  mixer runs as it did before there was one, and the log says that nothing stops a second.
+
+**Brought forward** (`desktop::Forward`). The window serves `raise` as any request
+([The control socket](#the-control-socket)): it un-minimises the window, asks for the focus,
+and, unless it has it at once, asks for the user's attention, which it lets go of when the
+window is focused. That is everything winit offers a window that exists, and what it does
+depends on where the window runs:
+
+- **X11** (and XWayland, our window whenever `DISPLAY` is set): un-minimising and the focus
+  are both `_NET_ACTIVE_WINDOW` from an application with no timestamp. KWin then compares the
+  window's last user time with the active window's and, when the request loses, marks the
+  window as demanding attention instead of activating it; the attention winit asks for is
+  the urgency hint. A window that is already active stays so.
+- **Wayland** (no X display): winit can neither un-minimise nor take the focus; the attention
+  is an `xdg_activation_v1` token of the window's own, which a compositor shows as the window
+  demanding attention.
+- **The token** a `raise` carries is not used: winit applies a launcher's token only to a
+  window it is making (`with_activation_token`), and offers no way to hand one to a window
+  that exists. An X11 window would need `_NET_STARTUP_ID` set to it (KWin activates a window
+  whose startup id carries a fresh `_TIME` stamp) and a Wayland one `xdg_activation_v1`'s
+  `activate` with it on its surface. It is logged at debug level. On Plasma's Wayland session
+  the token is a Wayland one, which an XWayland window could not use in any case.
+
+Measured on 2026-11-30 on Plasma's Wayland session (Fedora KDE), with `--fake`: the window,
+an XWayland one, minimised while a Wayland window of another program was active, then sent
+`vix-mix ctl --fake raise`, came back un-minimised and active with the focus
+(`_NET_ACTIVE_WINDOW` named it and its `_NET_WM_STATE` read focused), and the attention it
+had asked for was let go of at once. KWin took the same request sent the way a pager sends
+it no differently. Not measured: a window that is behind another program's X11 window
+without being minimised, where KWin compares the two windows' last user times, and a start
+from the launcher against the mixer that plays (handoff 09 step 9 holds the by-hand check).
+
 ## A frame
 
 `Running::frame`, while the window can be seen ([Pacing](#pacing)), in order: the host's
@@ -257,9 +322,12 @@ and the socket itself are `vixmix-control`'s ([control.md](control.md)).
 socket of this run's profile (`control::profile_name`: the configuration profile's name, so
 the installed mixer and a debug build each have their own, and `fake` for `--fake`, whose
 example console never takes the socket of a mixer that plays). `wake` sends the loop
-`Asked::Control` from the socket's threads, once however many requests wait. When the socket
-cannot be opened the window runs the same without it, and the reason goes to the log and to
-the toast line, because it says what to do: another Vix Mix holds it (close one of the two),
+`Asked::Control` from the socket's threads, once however many requests wait. Once it is open
+its path is written into the mixer's lock ([One mixer a session](#the-shell)), where a second
+start finds it. When the socket cannot be opened the window runs the same without it, and
+the reason goes to the log and to the toast line, because it says what to do: another
+window holds it (a second `--fake`, or two mixers given one path in
+`VIXMIX_CONTROL_SOCKET`; a second real mixer never gets this far, the lock stops it first),
 or the session has no runtime directory. On a platform without Unix sockets there is none
 and nothing is said.
 
@@ -267,7 +335,10 @@ and nothing is said.
 wait, at most 64 a wake, against the host. A request is applied with `Host::apply` and
 nothing else, and one that names a device is held to the devices `Host::devices` lists. It shows no toast: a refusal is the client's to read, on the line that ends its
 answer. It has no undo, as a fader moved in the window has none, and it can remove nothing
-([control.md](control.md) § What a write sends), so no editor closes for it.
+([control.md](control.md) § What a write sends), so no editor closes for it. A `raise` comes
+back in what `serve` returns (`Served::raise`) and the window brings itself forward
+(`desktop::Forward`, [The shell](#the-shell)); it changes nothing of the console and asks for
+no frame of its own.
 
 **A change** (`Served::changed`) asks for a frame, which draws it and polls the host; while
 the window is hidden it asks for a poll alone ([Pacing](#pacing)). A request that only reads
@@ -296,6 +367,7 @@ mixer to ask and exits 1.
 vix-mix ctl toggle /ch/mic/mute
 vix-mix ctl set /ch/music/monitor/db -12
 vix-mix ctl watch /ch/mic/mute
+vix-mix ctl raise
 vix-mix ctl -
 ```
 
@@ -308,6 +380,9 @@ vix-mix ctl -
   crate's own `parse`, so what is not a request is said at once, in the mixer's words,
   without asking it. The answer's lines go to standard output, one `address value` each, and
   `ok` prints nothing; a write prints what it changed. An address alone reads it.
+- **`raise`** asks the window to come forward ([The shell](#the-shell), Brought forward), as
+  a second start of Vix Mix does; it prints nothing and exits 0. A word after it is an
+  activation token to hand the window.
 - **`watch`** prints the values and then goes on: every change as `address value`, and
   `address gone`, a line each, until it is stopped or the mixer quits (which it says on
   standard error, and exits 0). A value that changed and changed back between two polls of
@@ -326,7 +401,11 @@ vix-mix ctl -
   usage and exits 0.
 - A reader that goes away (a closed pipe, `| head -1`) ends the command quietly with 0.
 
-The rest is for checks, not users: `--fake` runs against `FakeHost`; `--quit-after-frames N` (N ≥ 1)
+With nothing after it, `vix-mix` is the real host, which first takes the mixer's lock and, if
+another Vix Mix holds it, asks that one forward and exits 0 ([The shell](#the-shell), One
+mixer a session).
+
+The rest is for checks, not users: `--fake` runs against `FakeHost` and never takes the lock; `--quit-after-frames N` (N ≥ 1)
 closes the window once N frames have reached the screen and exits 0, logging how long they
 took and the rate ("drew 1200 frames in 19.99 s after the first (60.0 a second)"), which is
 the headless proof that the window works and paces at 60 Hz; `--dump-png <file>` draws one
@@ -856,16 +935,20 @@ gesture sent, and what is in view is what the last frame painted whole inside it
   is described; a hardware channel's input as its source panel sends it; an app channel
   refused without the host being asked);
   `a_device_unplugged_reaches_a_client_that_follows_the_list_or_the_strip` (the host's
-  `Devices` event is `gone` on the list and `present false` on Monitor).
+  `Devices` event is `gone` on the list and `present false` on Monitor);
+  `raise_is_handed_to_the_window_and_sends_nothing_to_the_host` (`ok`, the token in
+  `Served::raise`, no frame asked for, no command, no toast).
 - `ctl.rs`: the words after `ctl` are one request to the mixer this build runs, an address
   alone a read and a `watch` one that goes on; `--fake`, `--socket <path>`, `-` and `--help`;
   what is not a request says what one is without asking a mixer (nothing, a flag alone, an
-  unknown verb, a `set` without a value); the usage names every verb but `unwatch` and
+  unknown verb, a `set` without a value, a `raise` given an address); `raise` alone and with
+  a token is a request; the usage names every verb but `unwatch` (`raise` among them) and
   every exit code.
 - `tests/ctl.rs` (Unix), `vix-mix ctl --socket <path>` run as the program against a socket
   the test listens on, the control crate's service over the example console served on a
   thread: `a_request_prints_its_answer_and_exits_0` (a read, a write printing what it
-  changed, a nudge the next run reads back, a write to what already is printing nothing);
+  changed, a nudge the next run reads back, a write to what already is printing nothing,
+  `raise` printing nothing);
   `a_refusal_is_on_standard_error_and_exits_1` (an unknown channel, the model's own
   refusal, a read-only address); `what_is_not_a_request_exits_2_without_asking_and_says_what_one_is`
   (with no mixer anywhere, and `--help` exits 0);
@@ -874,6 +957,29 @@ gesture sent, and what is in view is what the last frame painted whole inside it
   line unanswered, a refusal on its `error:` line, exit 0 once standard input ended);
   `a_watch_prints_the_value_and_then_each_change_until_it_is_stopped` (two changes made by
   another connection, the command still running).
+- `guard.rs`: `the_lock_is_one_for_the_session_whatever_the_profile_or_the_profiles_without_one`
+  (under the runtime directory with no profile in its name; the profile's directory with no
+  runtime directory or a blank one; none with neither);
+  `a_held_lock_says_who_holds_it_and_a_line_half_written_is_not_read`;
+  `the_launchers_token_is_carried_when_it_is_one_word`;
+  `a_second_claim_is_refused_while_the_guard_lives_and_let_in_once_it_is_dropped` (on every
+  platform); on Unix,
+  `the_holder_writes_its_process_and_then_its_socket` (and the directory it makes is 0700);
+  `a_second_holder_is_refused_while_the_first_lives_and_let_in_once_it_is_gone` (the
+  test program run again as a child that takes the lock: while it lives a second claim is
+  told it runs, with its process id; killed with no chance to clean up, its file left
+  behind, the next claim takes the lock);
+  `a_second_start_asks_the_first_to_come_forward_and_starts_nothing` (a lock and a real
+  socket served on a thread: the `raise` reaches the service with the token, what is said
+  names the holder; with the socket gone, what to do instead);
+  `a_first_still_booting_is_waited_for_and_then_said_to_be_starting`.
+- `tests/second_start.rs` (Unix), `vix-mix` run as the program with an emptied environment
+  (a runtime and a configuration directory under the test's own, no display, no PipeWire)
+  while the test holds the lock and serves the socket it names:
+  `a_second_start_asks_the_running_mixer_forward_and_exits_0_having_started_nothing` (the
+  `raise` arrives with `XDG_ACTIVATION_TOKEN`'s value, stderr says it, exit 0, and no event
+  loop was asked for; with the socket gone, exit 0 and what to do; the lock let go, the start
+  goes on towards a window and stops at "no event loop", exit 1).
 - `meters.rs`: a level reads on the fader's taper; a peak holds 900 ms then falls 0.006 a
   frame to the level; the console's meters follow the host's frame by position.
 - `ui.rs`, headless frames of `ui::draw` that press nothing and ask nothing: the header names
@@ -907,7 +1013,10 @@ gesture sent, and what is in view is what the last frame painted whole inside it
   greets it on: while it runs, `/proc/<pid>/limits` reads a soft limit of 65536 (or the hard
   limit where that is lower) and the hard limit the test itself has.
 - `desktop.rs`: the desktop entry is found under the Wayland app id, its `StartupWMClass` is
-  the X11 class, its icon is the app id, and it says `StartupNotify=true`.
+  the X11 class, its icon is the app id, and it says `StartupNotify=true`;
+  `a_window_asked_forward_restores_asks_for_focus_and_for_attention_until_it_has_it` (on a
+  fake window: a minimised one restored, the focus asked for, attention asked for and let go
+  of once at the first focus; one already focused asked for the focus and nothing more).
 
 **By hand** (a GPU and a desktop, so not in CI):
 
@@ -949,8 +1058,8 @@ gesture sent, and what is in view is what the last frame painted whole inside it
   /ch/mic/mute` printed each of two toggles made half a second apart by another run of the
   command, and nothing for two made within one frame, which left the value where it was.
   The window kept its 60 frames a second throughout. Not run: the real host (a debug build
-  would be a second mixer, issue 34), so not a hidden or an idle window woken by a request,
-  and no sound.
+  would have been a second mixer, issue 34; it is now refused by the lock), so not a hidden or
+  an idle window woken by a request, and no sound.
 - Devices over the control socket, the same day and way: `get /out` listed the example's
   four outputs; Monitor was switched to the speakers by description
   (`set /mix/monitor/device/name Built-in speakers`) and to the HDMI output by node name,
@@ -968,6 +1077,11 @@ gesture sent, and what is in view is what the last frame painted whole inside it
   its `_NET_STARTUP_ID` as that token; with no X display KWin read the window's app id as
   `org.chimaeraproject.vixmix` and its desktop entry as the same. Not run: the launch
   feedback itself (handoff 09 item 9).
+- `raise` on Fedora KDE with `--fake` (2026-11-30, a debug build, the installed mixer running
+  beside it and untouched): `vix-mix ctl --fake raise` to a window two seconds old exited 0
+  and the window kept drawing at 60 frames a second. What the desktop did with the request
+  was not looked at (the window was new and in front), and the lock and a second start were
+  not run outside the tests, since the real host is the one that takes it.
 - The capture command above writes the 1800 × 976 PNG, byte for byte the look gate's (again
   on the branch rebased onto lane 06's host, and at master before the DSP peak tick on
   2026-11-10, on the RTX 3090 under Vulkan; the reference was then retaken, § The capture).

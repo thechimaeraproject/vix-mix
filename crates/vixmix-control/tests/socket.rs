@@ -171,13 +171,14 @@ fn a_request_over_the_socket_is_answered_and_a_follower_is_told_what_another_cha
 }
 
 #[test]
-fn a_second_mixer_leaves_a_running_mixers_socket_alone_and_a_dead_mixers_file_is_replaced() {
+fn a_second_listener_leaves_a_running_mixers_socket_alone_and_a_dead_mixers_file_is_replaced() {
     let scratch = scratch();
     let path = scratch.join("c.sock");
     let first = Mixer::start();
     let listener = first.listen(&path).expect("the first mixer listens");
 
-    // A second mixer: refused, told who holds it, and the first still answers.
+    // A second listener at the path (a second `--fake`): refused, told who holds it, and the
+    // first still answers.
     let second = Mixer::start();
     let refused = second.listen(&path).err().expect("held by the first");
     assert!(matches!(refused, ListenError::Held { .. }), "{refused}");

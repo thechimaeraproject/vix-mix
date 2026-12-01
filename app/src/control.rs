@@ -10,7 +10,9 @@
 //! the one place the window polls its host, and it tells the socket's followers when the
 //! poll reported a change to the setup or to the devices the machine has, so a gesture in the
 //! window, or a device unplugged, reaches a controller as a request from another controller
-//! does. A request that names a device is held to the devices the host lists.
+//! does. A request that names a device is held to the devices the host lists. `raise` (a
+//! second start of Vix Mix asking) is handed back in what [`Control::serve`] returns, for the
+//! window to bring itself forward ([`crate::desktop::Forward`]).
 //!
 //! On a platform without Unix sockets there is no socket and nothing is said about it: the
 //! service is made and nobody can reach it.
@@ -107,8 +109,22 @@ impl Control {
         )
     }
 
+    /// Where the socket listens, while it is open: what the mixer's lock tells a second start
+    /// of Vix Mix ([`crate::guard`]).
+    pub fn socket(&self) -> Option<&std::path::Path> {
+        #[cfg(unix)]
+        {
+            self._listener.as_ref().map(vixmix_control::Listener::path)
+        }
+        #[cfg(not(unix))]
+        {
+            None
+        }
+    }
+
     /// Answers the requests that wait, against `host`. `changed` says a request changed the
-    /// setup: the window then draws, or, hidden, polls its host ([`poll`]).
+    /// setup: the window then draws, or, hidden, polls its host ([`poll`]); `raise` that a
+    /// client asked for the window to come forward.
     pub fn serve(&mut self, host: &mut dyn Host) -> Served {
         self.service.serve(SERVE_BUDGET, &mut Desk(host))
     }
@@ -354,6 +370,26 @@ mod tests {
             },
         ));
         assert_eq!(said(&follower), Vec::<String>::new());
+    }
+
+    #[test]
+    fn raise_is_handed_to_the_window_and_sends_nothing_to_the_host() {
+        let mut h = Harness::new();
+        let controller = client(&mut h);
+        let from = h.host.calls.len();
+        assert!(controller.requests.send("raise kwin-7f3a"));
+        let served = h.heard();
+        assert_eq!(
+            served.raise,
+            Some(vixmix_control::Raise {
+                token: Some("kwin-7f3a".to_string())
+            })
+        );
+        assert!(!served.changed, "nothing to draw for the console");
+        assert_eq!(said(&controller), ["ok"]);
+        assert_eq!(h.host.sent_since(from), Vec::<Command>::new());
+        h.idle(1);
+        assert_eq!(h.shell.toasts.current(h.shell.now), None, "and no toast");
     }
 
     #[test]

@@ -205,13 +205,24 @@ struct Entry {
 }
 
 /// What one [`Service::serve`] did.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Served {
     /// How many request lines it answered.
     pub requests: usize,
     /// Whether a command it applied changed the setup: the caller draws, and polls whatever
     /// reports the change, so the followers are told ([`Service::publish`]).
     pub changed: bool,
+    /// A client asked for the window to come forward (`raise`): the caller brings it. Several
+    /// asks in one serve are one, the last one's token kept.
+    pub raise: Option<Raise>,
+}
+
+/// A request to bring the mixer's window forward.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Raise {
+    /// The activation token the request carried: the one a launcher handed whoever asked,
+    /// which the window may use to be given the focus.
+    pub token: Option<String>,
 }
 
 /// The clients and what each follows; see the module.
@@ -281,7 +292,8 @@ impl Service {
                 Inbound::Line { client, line } => {
                     if self.clients.iter().any(|c| c.id == client) {
                         served.requests += 1;
-                        let (answer, changed) = self.answer(client, &line, target);
+                        let (answer, changed) =
+                            self.answer(client, &line, target, &mut served.raise);
                         served.changed |= changed;
                         if let Some(answer) = answer {
                             self.say(client, answer);
@@ -339,12 +351,13 @@ impl Service {
     }
 
     /// The answer to one request line (`None` for a blank one), and whether it changed the
-    /// setup.
+    /// setup. A `raise` is put in `raise` for the caller.
     fn answer(
         &mut self,
         client: ClientId,
         line: &str,
         target: &mut dyn Target,
+        raise: &mut Option<Raise>,
     ) -> (Option<String>, bool) {
         let request = match parse(line) {
             Ok(Some(request)) => request,
@@ -356,6 +369,10 @@ impl Service {
             Err(refused) => return (Some(error(&refused)), false),
         };
         match asked {
+            Plan::Raise { token } => {
+                *raise = Some(Raise { token });
+                (Some(format!("{OK}\n")), false)
+            }
             Plan::Read(places) => (Some(listed(&leaves(console(target)), &places)), false),
             Plan::Watch(places) => (Some(self.watch(client, places, console(target))), false),
             Plan::Unwatch(places) => {
@@ -613,6 +630,42 @@ mod tests {
     }
 
     #[test]
+    fn raise_is_answered_ok_and_handed_to_the_caller_with_its_token() {
+        let mut rig = Rig::new();
+        let (first, second) = (rig.client(), rig.client());
+        let before = rig.desk.setup.clone();
+        assert!(first.requests.send("raise"));
+        assert!(second.requests.send("raise kwin-42_TIME7"));
+        let served = rig.serve();
+        assert_eq!(
+            served,
+            Served {
+                requests: 2,
+                changed: false,
+                raise: Some(Raise {
+                    token: Some("kwin-42_TIME7".to_string())
+                }),
+            },
+            "two asks in one serve are one, with the last token"
+        );
+        assert_eq!(said(&first), ["ok"]);
+        assert_eq!(said(&second), ["ok"]);
+        // Nothing of the console is touched, and the next serve has nothing to raise.
+        assert_eq!(rig.desk.setup, before);
+        assert!(rig.desk.applied.is_empty());
+        assert_eq!(
+            rig.ask(&first, "get /mix/master/mute").last().unwrap(),
+            "ok"
+        );
+        assert_eq!(rig.serve().raise, None);
+        // A raise that is no request is refused, and raises nothing.
+        assert!(first.requests.send("raise a b"));
+        let served = rig.serve();
+        assert_eq!(served.raise, None);
+        assert!(said(&first)[0].starts_with(ERROR));
+    }
+
+    #[test]
     fn a_read_prints_the_values_and_a_write_what_it_changed() {
         let mut rig = Rig::new();
         let client = rig.client();
@@ -668,7 +721,8 @@ mod tests {
             served,
             Served {
                 requests: 1,
-                changed: true
+                changed: true,
+                raise: None,
             }
         );
         assert_eq!(

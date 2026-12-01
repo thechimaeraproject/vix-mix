@@ -1,5 +1,6 @@
 //! A request: one line read into a verb, an address and a value, and what it asks of the
-//! mixer ([`plan`]): values to print, commands to apply, or addresses to follow.
+//! mixer ([`plan`]): values to print, commands to apply, addresses to follow, or its window
+//! brought forward.
 //!
 //! A request sends only commands the window's switches, faders and device lists send:
 //! `SetMute`, `SetSend`, `SetLink`, `SetChainRouting`, `SetMixLevel`, `SetMixMute`,
@@ -36,17 +37,21 @@ pub enum Verb {
     Watch,
     /// Stop following it.
     Unwatch,
+    /// Bring the mixer's window forward. It takes no address, and may carry an activation
+    /// token: the one a launcher handed whoever asks.
+    Raise,
 }
 
 impl Verb {
     /// Every verb, in the order the reference lists them.
-    pub const ALL: [Verb; 6] = [
+    pub const ALL: [Verb; 7] = [
         Verb::Get,
         Verb::Set,
         Verb::Toggle,
         Verb::Nudge,
         Verb::Watch,
         Verb::Unwatch,
+        Verb::Raise,
     ];
 
     /// The word a request writes it with.
@@ -58,6 +63,7 @@ impl Verb {
             Verb::Nudge => "nudge",
             Verb::Watch => "watch",
             Verb::Unwatch => "unwatch",
+            Verb::Raise => "raise",
         }
     }
 
@@ -71,14 +77,16 @@ impl Verb {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
     pub verb: Verb,
-    /// The address as written: by id, or by a channel's or a plugin's name.
+    /// The address as written: by id, or by a channel's or a plugin's name. Empty for
+    /// `raise`, which names none.
     pub address: String,
-    /// What follows the address, for `set` and `nudge`.
+    /// What follows the address, for `set` and `nudge`; for `raise`, its activation token.
     pub value: Option<String>,
 }
 
 /// Reads one line: `verb address [value]`, or an address alone (a `get`), or an address and
-/// a value (a `set`), which is how OSC writes a message. A blank line is no request.
+/// a value (a `set`), which is how OSC writes a message, or `raise [token]`. A blank line is
+/// no request.
 pub fn parse(line: &str) -> Result<Option<Request>, String> {
     let line = line.trim();
     let Some(first) = line.split_whitespace().next() else {
@@ -107,6 +115,9 @@ pub fn parse(line: &str) -> Result<Option<Request>, String> {
         ));
     };
     let word = verb.word();
+    if verb == Verb::Raise {
+        return raise(rest).map(Some);
+    }
     let Some(address) = rest.split_whitespace().next() else {
         return Err(format!(
             "`{word}` wants an address after it, as `{word} /ch/1/monitor/mute`; `get /` lists every address"
@@ -134,6 +145,27 @@ pub fn parse(line: &str) -> Result<Option<Request>, String> {
     }))
 }
 
+/// `raise` and what followed it: nothing, or one word, the activation token.
+fn raise(rest: &str) -> Result<Request, String> {
+    let mut words = rest.split_whitespace();
+    let token = words.next();
+    if words.next().is_some() {
+        return Err(format!(
+            "`raise` takes at most one word, the activation token a launcher handed, and `{rest}` is more: send `raise` alone, or `raise` and the token"
+        ));
+    }
+    if token.is_some_and(|t| t.starts_with('/')) {
+        return Err(format!(
+            "`raise` brings the window forward and names no address, and `{rest}` is one: send `raise` alone, or `get {rest}` to read it"
+        ));
+    }
+    Ok(Request {
+        verb: Verb::Raise,
+        address: String::new(),
+        value: token.map(str::to_string),
+    })
+}
+
 /// What a request asks of the mixer.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Plan {
@@ -145,6 +177,9 @@ pub enum Plan {
     Watch(Vec<String>),
     /// Stop following these addresses.
     Unwatch(Vec<String>),
+    /// Bring the window forward, with the activation token the request carried. Nothing of
+    /// the console changes.
+    Raise { token: Option<String> },
 }
 
 /// What `request` asks of a mixer whose console that is (its setup, and the devices it has
@@ -155,6 +190,9 @@ pub fn plan<'a>(console: impl Into<Console<'a>>, request: &Request) -> Result<Pl
     let table = leaves(console);
     let written = request.address.as_str();
     match request.verb {
+        Verb::Raise => Ok(Plan::Raise {
+            token: request.value.clone(),
+        }),
         Verb::Get => Ok(Plan::Read(places(&console, &table, written)?)),
         Verb::Watch => Ok(Plan::Watch(places(&console, &table, written)?)),
         // Something that went can no longer be named, and may still be followed: an address
@@ -555,9 +593,40 @@ mod tests {
     }
 
     #[test]
+    fn raise_names_no_address_and_carries_the_token_it_is_given() {
+        assert_eq!(
+            request("raise"),
+            Request {
+                verb: Verb::Raise,
+                address: String::new(),
+                value: None,
+            }
+        );
+        let token = "kwin-4a1b2c_TIME123456";
+        assert_eq!(
+            request(&format!("  RAISE  {token} ")).value.as_deref(),
+            Some(token)
+        );
+        let setup = example::setup();
+        assert_eq!(
+            plan(&setup, &request(&format!("raise {token}"))),
+            Ok(Plan::Raise {
+                token: Some(token.to_string())
+            })
+        );
+        assert_eq!(
+            plan(&setup, &request("raise")),
+            Ok(Plan::Raise { token: None })
+        );
+    }
+
+    #[test]
     fn a_line_that_is_no_request_says_what_one_is() {
         for (line, expected) in [
-            ("mute /ch/1", "get, set, toggle, nudge, watch, unwatch"),
+            (
+                "mute /ch/1",
+                "get, set, toggle, nudge, watch, unwatch, raise",
+            ),
             ("toggle", "`toggle` wants an address after it"),
             ("set /ch/1/mute", "as `set /ch/1/mute true`"),
             ("nudge /mix/master/db", "as `nudge /mix/master/db -2`"),
@@ -565,6 +634,14 @@ mod tests {
             (
                 "toggle /ch/1/mute now",
                 "takes an address and nothing after it",
+            ),
+            (
+                "raise one two",
+                "send `raise` alone, or `raise` and the token",
+            ),
+            (
+                "raise /ch/1/mute",
+                "send `raise` alone, or `get /ch/1/mute`",
             ),
         ] {
             let refused = parse(line).expect_err(line);

@@ -24,6 +24,10 @@
 //! the socket's followers and makes the save due. Every poll goes through
 //! [`control::poll`], so a change made in the window is told to them too.
 //!
+//! **Brought forward.** A control request `raise` (a second start of Vix Mix asking,
+//! [`crate::guard`]) brings the window forward as winit allows ([`desktop::Forward`]); the
+//! attention it asks for is let go of when the window is focused.
+//!
 //! **Closing.** The window's close button and a signal that asks ([`Asked::Close`]) both end
 //! the event loop; `exiting` then closes every editor through the host, closes the control
 //! socket, drops the host (its shutdown order) and then the window.
@@ -46,6 +50,7 @@ use crate::control::{self, Control};
 use crate::desktop;
 use crate::editors::EditorWindows;
 use crate::gpu::Gpu;
+use crate::guard::Guard;
 use crate::pacing::{Next, Pacer, VIEWPORT_CHECK, Wake, Wants};
 use crate::shell::Shell;
 use crate::theme::pop;
@@ -70,15 +75,19 @@ pub struct App {
     startup: Startup,
     /// How the control socket's threads wake the loop.
     proxy: EventLoopProxy<Asked>,
+    /// The real host's lock, one mixer a session ([`crate::guard`]): held until the process
+    /// ends, and told the control socket's path once it is open.
+    guard: Option<Guard>,
     running: Option<Running>,
     failure: Option<String>,
 }
 
 impl App {
-    pub fn new(startup: Startup, proxy: EventLoopProxy<Asked>) -> App {
+    pub fn new(startup: Startup, proxy: EventLoopProxy<Asked>, guard: Option<Guard>) -> App {
         App {
             startup,
             proxy,
+            guard,
             running: None,
             failure: None,
         }
@@ -103,6 +112,8 @@ struct Running {
     shell: Shell,
     /// The plugin editors' windows.
     editors: EditorWindows,
+    /// Bringing the window forward when a second start asks.
+    forward: desktop::Forward,
     /// When the window opened: the window's clock (egui's input time, the host's messages,
     /// the peak-hold lines) counts from it.
     opened: Instant,
@@ -125,7 +136,7 @@ impl ApplicationHandler<Asked> for App {
         if self.running.is_some() {
             return;
         }
-        match Running::new(event_loop, &self.startup, &self.proxy) {
+        match Running::new(event_loop, &self.startup, &self.proxy, self.guard.as_mut()) {
             Ok(running) => {
                 running.window.request_redraw();
                 self.running = Some(running);
@@ -201,9 +212,13 @@ impl ApplicationHandler<Asked> for App {
                 running.seen(|seen| seen.zero_size = size.width == 0 || size.height == 0);
             }
             WindowEvent::Occluded(occluded) => running.seen(|seen| seen.occluded = occluded),
-            WindowEvent::Moved(_)
-            | WindowEvent::Focused(_)
-            | WindowEvent::ScaleFactorChanged { .. } => running.seen(|_| {}),
+            WindowEvent::Focused(focused) => {
+                running.forward.focused(&*running.window, focused);
+                running.seen(|_| {});
+            }
+            WindowEvent::Moved(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                running.seen(|_| {});
+            }
             _ => {}
         }
         if response.repaint {
@@ -235,6 +250,7 @@ impl Running {
         event_loop: &ActiveEventLoop,
         startup: &Startup,
         proxy: &EventLoopProxy<Asked>,
+        guard: Option<&mut Guard>,
     ) -> Result<Running, String> {
         // Before the host boots: its plugin scan starts child processes, which would inherit
         // the launcher's token.
@@ -262,6 +278,10 @@ impl Running {
             }
         };
         let (control, no_socket) = Control::open(&control::profile_name(startup.fake), wake);
+        // A second start finds this mixer's socket through its lock.
+        if let (Some(guard), Some(socket)) = (guard, control.socket()) {
+            guard.announce(socket);
+        }
         let mut shell = Shell::default();
         if let Some(problem) = no_socket {
             // It says what to do; the window runs the same without the socket.
@@ -305,6 +325,7 @@ impl Running {
             control,
             shell,
             editors: EditorWindows::default(),
+            forward: desktop::Forward::default(),
             opened: Instant::now(),
             first_frame: true,
             frames: 0,
@@ -395,6 +416,9 @@ impl Running {
     /// makes the save due, and a hidden window with nothing else to do would never make it.
     fn heard(&mut self, event_loop: &ActiveEventLoop) {
         let served = self.control.serve(self.host.as_mut());
+        if let Some(raise) = &served.raise {
+            self.forward.raise(&*self.window, raise.token.as_deref());
+        }
         if !served.changed {
             return;
         }

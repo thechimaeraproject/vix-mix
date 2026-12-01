@@ -33,17 +33,24 @@ everything after the address is the value.
 | `nudge` | an address and an amount | move a fader by that much, no further than its ends |
 | `watch` | an address | follow it: be told of every change at or under it |
 | `unwatch` | an address | stop following it |
+| `raise` | nothing, or one word: an activation token | bring the mixer's window forward |
 
 A line that begins with an address has no verb written: the address alone is a `get`, and an
 address followed by a value is a `set`, which is how OSC writes a message. A line that is not
-a request is refused with what one is: an unknown verb lists the six, a verb without an
+a request is refused with what one is: an unknown verb lists the seven, a verb without an
 address or a `set` without a value shows the line that was meant, and a value after a verb
 that takes none shows the `set` that writes it.
+
+**`raise`** names no address (its `Request` has an empty `address`, and the token, if any, as
+its `value`). It is what a second start of Vix Mix sends the one that runs, with the token its
+launcher handed it ([app.md](app.md) § The shell, One mixer a session), and any client may send
+it. More than one word after it, or an address, is refused with what to send instead.
 
 `plan(console, &Request) -> Result<Plan, String>` says what the request asks of a mixer whose
 console that is ([Addresses](#addresses)): `Plan::Read(addresses)` and `Plan::Watch(addresses)` name what to print or
 follow, `Plan::Unwatch(addresses)` what to stop following, and `Plan::Write(commands)` the
-commands to apply, in order. Every `Err` ends with what to send instead.
+commands to apply, in order; `Plan::Raise { token }` the window brought forward, nothing of
+the console touched. Every `Err` ends with what to send instead.
 
 ## Addresses
 
@@ -237,8 +244,11 @@ connection.
   applied in order and stop at the first the model refuses, whose words are the error. A
   write answers with what it changed as it reads now, so a linked fader's other send comes
   with the one that was set, and a write to what already is answers `ok` alone.
-  `Served { requests, changed }` says how many lines were answered and whether any command
-  changed the setup.
+  `Served { requests, changed, raise }` says how many lines were answered, whether any
+  command changed the setup, and whether a client asked for the window to come forward:
+  `raise` is `Some(Raise { token })`, answered `ok` to its client and handed to the caller,
+  which brings its window forward; several in one `serve` are one, the last token kept.
+  `Served` is `Clone`, not `Copy`, since it carries the token.
 - **`publish(console)`** tells the followers what changed since they were last told: for each
   client, the changes at or under what it follows, as `event address value` lines in one
   message. Something that went is told as `event address gone` to whoever follows it, a
@@ -285,9 +295,12 @@ process's environment; the mixer and its `ctl` command both call it, so they agr
 **Who.** `Listener::open(path, connector)` listens and brings every connection to the
 connector's service. One mixer holds a socket: `open` takes a lock (`File::try_lock`) on
 the file beside it with the extension `lock`, and keeps it while it listens; the kernel lets
-it go when the process ends, however it ends. A second mixer is refused with
-`ListenError::Held`, which says that this one runs without the socket and to close one of
-the two, and nothing of the first is touched. Only the holder of the lock removes what is at
+it go when the process ends, however it ends. A second listener at the same path is refused
+with `ListenError::Held`, which says that this one runs without the socket and to close one
+of the two or give it a path of its own, and nothing of the first is touched. Only two
+windows that share a path meet it: a second `vix-mix --fake`, or two mixers given one path in
+`VIXMIX_CONTROL_SOCKET`; a second real mixer is stopped before it has a socket by the app's
+own lock ([app.md](app.md) § The shell). Only the holder of the lock removes what is at
 the path, so a socket file a dead mixer left is replaced. A path too long to be a socket's
 is `ListenError::TooLong`, found before anything is made; anything else that fails is
 `ListenError::Io` with what was being done.
@@ -359,7 +372,7 @@ end. `sender()` is the sending side for a second thread.
   `a_request_over_the_socket_is_answered_and_a_follower_is_told_what_another_changed`: the
   greeting's number, a read, a follower told of another connection's toggle, a refusal as
   the answer's error, and an event that came before an answer kept in `events`.
-  `a_second_mixer_leaves_a_running_mixers_socket_alone_and_a_dead_mixers_file_is_replaced`:
+  `a_second_listener_leaves_a_running_mixers_socket_alone_and_a_dead_mixers_file_is_replaced`:
   `Held` with its words while the first still answers, the file gone with the first
   listener, and a socket file with no lock held replaced.
   `the_directory_it_makes_and_the_socket_are_the_users_alone`: 0700 and 0600.
@@ -376,7 +389,10 @@ end. `sender()` is the sending side for a second thread.
   and a profile of two words, the variable winning, a blank variable unset, and no runtime
   directory refused with both ways on; a line read without either line end, a stream that
   ends mid-line, and a megabyte without a line end cut just past the limit.
-- **`service`**, against the model alone as the target: a client is greeted and each of
+- **`service`**, against the model alone as the target:
+  `raise_is_answered_ok_and_handed_to_the_caller_with_its_token` (two in one serve are one
+  with the last token, nothing applied or changed, the next serve raises nothing, a `raise`
+  that is no request raises nothing); a client is greeted and each of
   eleven requests, good and bad, ends in exactly one `ok` or `error:` with no event inside;
   a read prints the values and a write what it changed, a linked fader's two sends among
   them, and a write to what already is says `ok` alone; a request applies its commands and
@@ -407,7 +423,9 @@ end. `sender()` is the sending side for a second thread.
   that uses it not `present`, and plugged back it is listed again; through the service, a
   device set against the target's devices answers with what changed, a follower of the list
   and of the strip is told when it is unplugged, and it can then no longer be picked.
-- **`request`**: a line read into its verb, address and value, an address alone and an
+- **`request`**: `raise_names_no_address_and_carries_the_token_it_is_given` (alone and with a
+  token, in any case, planned as `Plan::Raise`), and `raise` with two words or an address
+  refused; a line read into its verb, address and value, an address alone and an
   address with a value read as OSC writes them, a blank line no request; every line that is
   no request says what one is; each switch and fader sends the command its control sends; a
   channel's mute is both sends, and its toggle mutes both unless both are muted; 0 dB is

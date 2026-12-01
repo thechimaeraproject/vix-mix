@@ -29,6 +29,7 @@ usage: vix-mix ctl [--fake | --socket <path>] <verb> <address> [value]
   toggle <address>          flip a switch
   nudge <address> <amount>  move a fader by an amount
   watch <address>           print the values, then every change, until stopped
+  raise [token]             bring Vix Mix's window forward; a second start of Vix Mix sends it, with the launcher's token
   -                         requests on standard input, a line each; what Vix Mix says on standard output
   --fake                    ask `vix-mix --fake` instead of the mixer that plays
   --socket <path>           ask the mixer whose control socket is at this path
@@ -340,6 +341,15 @@ mod tests {
             Asked::parse(&args(&["watch", "/"])).unwrap().what,
             What::Request { follows: true, .. }
         ));
+        // `raise` names no address, and may carry a token.
+        assert_eq!(
+            Asked::parse(&args(&["raise"])).unwrap().what,
+            What::Request {
+                line: "raise".to_string(),
+                follows: false,
+            }
+        );
+        assert!(Asked::parse(&args(&["raise", "kwin-7f3a"])).is_ok());
     }
 
     #[test]
@@ -378,6 +388,7 @@ mod tests {
                 vec!["get", "/ch/1/mute", "true"],
                 "send `set /ch/1/mute true`",
             ),
+            (vec!["raise", "/ch/1"], "send `raise` alone"),
         ] {
             let refused = Asked::parse(&args(&words)).expect_err("refused");
             assert!(refused.contains(expected), "{words:?} said `{refused}`");

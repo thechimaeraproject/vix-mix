@@ -12,7 +12,8 @@
 //! windows; [`control`] the control socket served against the host; [`desktop`] what the
 //! desktop knows a window by (its name, the launcher's activation token); `signals` (Unix)
 //! the signals that ask the window to close; `limits` (Unix) the open-file limit the process
-//! keeps; [`capture`] the look gate's offscreen frame.
+//! keeps; [`guard`] the lock that keeps the real host to one a session; [`capture`] the look
+//! gate's offscreen frame.
 //!
 //! The command line is for checks, not for users: `--fake` runs against `FakeHost` (prototype
 //! v5's example data and simulated meters) instead of the real host,
@@ -39,6 +40,7 @@ mod drag;
 mod editors;
 mod fader;
 mod gpu;
+mod guard;
 mod icons;
 #[cfg(unix)]
 mod limits;
@@ -203,6 +205,9 @@ fn main() {
             }
         }
     }
+    // One real mixer a session (issue 34): before a window, PipeWire or a plugin scan exists,
+    // a second start asks the running one to come forward and ends here with 0.
+    let guard = guard::claim_or_exit(startup.fake);
     let event_loop = match event_loop() {
         Ok(event_loop) => event_loop,
         Err(e) => {
@@ -214,7 +219,7 @@ fn main() {
     event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
     #[cfg(unix)]
     close_on_signals(&event_loop);
-    let mut app = app::App::new(startup, event_loop.create_proxy());
+    let mut app = app::App::new(startup, event_loop.create_proxy(), guard);
     if let Err(e) = event_loop.run_app(&mut app) {
         eprintln!("vix-mix: the event loop failed: {e}");
         std::process::exit(1);

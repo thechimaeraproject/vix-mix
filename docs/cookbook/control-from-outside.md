@@ -26,8 +26,10 @@ vix-mix ctl get /mix/master/mute
 
 It prints `/mix/master/mute false` (or `true`) and exits 0. An exit of 3 with "Vix Mix is not
 running, or runs without its control socket" means what it says: start it. If Vix Mix is
-running and a toast in its window said another Vix Mix holds the control socket, two are
-running: close one.
+running and a toast in its window said another Vix Mix holds the control socket, a second
+window shares its socket's path (two `vix-mix --fake`, or `VIXMIX_CONTROL_SOCKET` set alike
+for two): close one. A second Vix Mix proper never runs: started again, it asks the running
+one to come forward and exits (`vix-mix ctl raise` asks the same by hand).
 
 The socket is `$XDG_RUNTIME_DIR/vix-mix/control.sock`, which on a desktop session is
 `/run/user/<your uid>/vix-mix/control.sock`.

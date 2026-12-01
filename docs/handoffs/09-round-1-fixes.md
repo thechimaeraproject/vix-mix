@@ -63,7 +63,7 @@ step where it has one:
    2026-11-10, with one setup, the same node names and the same apps between them; closing the
    first took the Wine host of the second's bridged plugin with it, which set off finding 4
    that evening, and the next two starts aborted while loading that plugin. Expected: one
-   mixer, and a second start brings the first window forward.
+   mixer, and a second start brings the first window forward. Step 9.
 6. **Autostart can leave no mixer running**
    ([#35](https://github.com/thechimaeraproject/vix-mix/issues/35)). Did: logged out and in
    again within a few seconds (2026-11-11, 21:16). Saw: the autostart units started before the
@@ -179,6 +179,36 @@ here.
    `10-nofile.conf` for Vix Mix's unit), start Vix Mix with a JUCE plugin among its plugins:
    `grep 'open files' /proc/$(pgrep -x vix-mix)/limits` reads 65536 and 1048576, and the
    same line of a yabridge host's `limits` still has the hard limit 1048576.
+9. **One mixer a session**
+   ([#34](https://github.com/thechimaeraproject/vix-mix/issues/34)): the app in `app/`
+   ([reference/app.md](../reference/app.md) § The shell, One mixer a session and Brought
+   forward, and § The control socket) and the control protocol's `raise`
+   ([reference/control.md](../reference/control.md) § A request; change request 16). Before
+   anything else, the real host's process takes a lock it holds for its whole life; a second
+   start finds it held, asks the running mixer over its control socket to bring its window
+   forward with its launcher's token, says so, and exits 0 having started nothing. Built
+   2026-11-30: `app/src/guard.rs` takes `$XDG_RUNTIME_DIR/vix-mix/mixer.lock` (one for the
+   session whatever the profile; the profile's configuration directory with no runtime
+   directory and on Windows) before the event loop exists, the holder writes its process id
+   and, once it is open, its socket's path into it, and the second start reads the path from
+   there (waiting up to 5 s for a mixer still booting). `vix-mix ctl raise [token]` asks the
+   same by hand. The window un-minimises, asks for the focus and, without it, for attention:
+   all winit offers a window that exists. It cannot use the token on one (only on a window it
+   is making), so the token travels and is logged. Measured that day on Inochi with `--fake`:
+   a minimised window sent `vix-mix ctl --fake raise` while another program's Wayland window
+   was active came back un-minimised and focused, so KWin does take the request there; a
+   window behind another X11 window, which KWin may only mark as wanting attention, was not
+   measured. Tested: a
+   killed holder's lock taken by the next start, the second start's whole path against a
+   real socket in-process and as the program with an emptied environment (exit 0, the token
+   delivered, no event loop), `raise` through the service and the window's control, and the
+   window's side on a fake window. Still to do by hand on Fedora: the by-hand pass's step 12
+   bullet, with Vix Mix in Autostart and started again from the launcher: one process, one set
+   of `vix-mix.*` nodes, and what KWin did with the window (in front, or marked as wanting
+   attention), and whether the launch feedback stayed until its timeout. If KWin only marks
+   it, the next step is the X11 path winit does not offer: set `_NET_STARTUP_ID` on the
+   window and send `_NET_ACTIVE_WINDOW` with a fresh timestamp through a connection of the
+   app's own.
 
 ## Open going in
 

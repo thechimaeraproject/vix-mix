@@ -55,8 +55,9 @@ Deviations from the brief below, each with its reason:
   memory; the two-second write timeout behind it would need a client that fills the kernel's
   socket buffer.
 - **Step 5: the socket's failure is a toast.** When the socket cannot be opened the reason
-  goes to the toast line as well as the log, since it says what to do; a second Vix Mix is
-  the case that matters, and it now says so on screen.
+  goes to the toast line as well as the log, since it says what to do; a second Vix Mix was
+  the case that mattered then, and it said so on screen (now a second `--fake`, since a
+  second real mixer is stopped by handoff 09 step 9's lock).
 - **Step 6: `ctl` exits 2 for what is not a request**, beside the 0, 1 and 3 the brief
   names, read with the control crate's own parser before any mixer is asked; `--fake` and
   `--socket <path>` say which mixer; one request waits 5 seconds for its answer, so a
@@ -65,8 +66,10 @@ Deviations from the brief below, each with its reason:
 - **Two dependencies the brief did not name**, both already in the lock: `serde_json`, for
   a name in double quotes that survives a quote or a line end, and `thiserror`.
 - **The cookbook's Flatpak step has not been run** with a deck app; it says so.
-- **Not done here, as the brief says**: issue 34. A second Vix Mix is refused the socket,
-  runs without it and says so; it is not stopped.
+- **Not done here, as the brief says**: issue 34. A second Vix Mix was refused the socket,
+  ran without it and said so; it was not stopped. Since 2026-11-30 it is: the app's own lock
+  stops it before it has a socket, and it asks the first forward with `raise`
+  ([handoff 09](09-round-1-fixes.md) step 9).
 
 ## Goal
 
@@ -227,6 +230,6 @@ of a strip share is refused, naming each.
 
 The commands that add, remove, move or rename, and sources, devices and preferences; the
 meters; an OSC listener over UDP; a Stream Deck plugin; a transport on Windows; MIDI. A
-second Vix Mix is still not stopped
-([#34](https://github.com/thechimaeraproject/vix-mix/issues/34)): it runs without the socket
-and says so, and the lock this lane adds is what stopping it can use.
+second Vix Mix was not stopped here
+([#34](https://github.com/thechimaeraproject/vix-mix/issues/34)); [handoff 09](09-round-1-fixes.md)
+step 9 stops it with a lock of the app's own and one more request, `raise`.
