@@ -196,7 +196,7 @@ tool; `scanning()` says whether one runs. The window never waits.
 
 On PipeWire, every app stream is routed **the moment it appears** (`AppStreamAdded`): to the
 `node.name` of the channel whose source names it (`AppRef::matches`: portal app id, else
-binary, else name; `<app>.ch<id>.<slug>`), or home to the default with `route(node, None)`.
+binary, else name, a launcher's app id and a runtime's binary such as Wine's counting as none; `<app>.ch<id>.<slug>`), or home to the default with `route(node, None)`.
 This is the apply-on-appear rule: WirePlumber restores routings it remembers, unreliably, so
 the host's rule is the routing of record. The host remembers its newest routing per app
 stream and routes again only when it changes. After a reconnect the backend reports every app

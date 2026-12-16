@@ -75,6 +75,10 @@ Click a channel's name to open its settings:
 
   An app is listed while it plays. After it stops, it stays listed if a channel has it, or if
   it played since Vix Mix started.
+
+  Each game is its own app, including games that run through Proton or Wine. Some games only
+  report the name of their sound library, such as "FMOD Ex App". Those are listed by the name
+  of the game's program instead, for example "STRAFTAT".
 - **Input**, for a hardware channel. The inputs on your machine. If the one in use is
   unplugged, it is marked **not connected**.
 - **Remove channel.** You can undo this for five seconds.

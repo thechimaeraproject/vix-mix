@@ -2,8 +2,8 @@
 
 **Record — in progress: the first pass ran on 2026-11-10 (handoff 08 step 4) and wrote the
 Goal; its fixes are steps 5 and 6, step 7 fixes what daily use found on 2026-11-13, and the
-steps from 8 on (2026-11-30) fix what was read from the machine since and the items this
-round still held, each as it lands.** The pass was hours of daily use on Inochi (Fedora KDE, the
+steps from 8 to 12 (2026-11-30) fix what was read from the machine since and the items this
+round still held, each as it lands; step 13 (2026-12-15) fixes what daily use found after.** The pass was hours of daily use on Inochi (Fedora KDE, the
 RPM built from commit `6c8bb3e`), not the cookbook step by step. This handoff also holds what
 the earlier lanes left open for it, each numbered under [Open going in](#open-going-in) with
 where it lives and what to check: one that held or was fixed is struck through with the date,
@@ -81,6 +81,12 @@ step where it has one:
    loading a plugin leaves the limit of Vix Mix and of what it starts as the session gave it.
    Until it is fixed, a systemd drop-in on Inochi starts Vix Mix's unit with a soft limit of
    65536. Step 8.
+8. **Two games are one app, and a game is named for its sound library** (daily use, reported
+   2026-12-15). Did: VRChat on Voice, then ticked ARC Raiders, both Proton games, on System.
+   Saw: VRChat moved to System as well, though the list named the two apart; STRAFTAT listed
+   as "FMOD Ex App" and BeamNG.drive as "FMOD Audio". Every Proton game's binary is Wine's
+   `wine64-preloader`, which `AppRef::matches` took for an identity, and FMOD names every game
+   that uses it. Expected: each game its own app, listed by its own name. Step 13.
 
 What the user saw hold in that pass is struck through below (items 6, 8, 11 and 12). The pass
 measured nothing: the figures of items 1, 2 and 5 are still to take. Going in, the goal was the
@@ -285,6 +291,17 @@ here.
     log line's count of frames of the meters alone should show at nearly all of them; and on
     Fedora, the window running as the mixer: a fader dragged, a popover opened and a toast
     shown over moving meters, each drawn at once and left as it should be when it ends.
+13. **Each game its own app, listed by its own name** (Goal item 8): the model
+    ([reference/model.md](../reference/model.md) § The setup) and the window's app list and
+    header ([reference/app.md](../reference/app.md)). Built 2026-12-15, change request 18:
+    `AppRef::matches` takes no runtime's binary (Wine's loaders, `dotnet`, `java`, …) and no
+    Flatpak launcher's app id (Steam, Bottles, Lutris, Heroic) for an identity, so two Proton
+    games are told apart by the name Wine gives them; `AppRef::label` shows the binary without
+    its platform suffix where the name is a sound library's (`STRAFTAT`, not "FMOD Ex App"),
+    and a Wine program's name without `.exe`. The setup's stored apps are unchanged, so
+    nothing migrates. Tests pin both against the apps of the user's own setup. Still to do by
+    hand: on Fedora, VRChat on Voice and ARC Raiders ticked on System, each staying where it
+    was put, and STRAFTAT listed by its name.
 
 ## Open going in
 

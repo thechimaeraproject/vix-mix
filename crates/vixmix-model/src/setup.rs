@@ -188,22 +188,98 @@ pub struct AppRef {
     pub app_id: Option<String>,
     /// `application.process.binary` (`firefox`).
     pub binary: Option<String>,
-    /// `application.name` (`Firefox`): always present, what the checklist shows.
+    /// `application.name` (`Firefox`): always present; the console shows it through
+    /// [`AppRef::label`].
     pub name: String,
 }
 
+/// Process binaries that run another program's code: Wine's loaders (every Wine program and
+/// every Proton game is one of them) and language runtimes. Two apps that share one are not
+/// the same app, so [`AppRef::matches`] never takes one as an identity.
+const RUNTIME_BINARIES: &[&str] = &[
+    "wine",
+    "wine64",
+    "wine-preloader",
+    "wine64-preloader",
+    "dotnet",
+    "mono",
+    "java",
+    "python",
+    "python3",
+    "electron",
+];
+
+/// Portal app ids of Flatpak launchers: every game one starts plays under the launcher's id,
+/// so [`AppRef::matches`] never takes one as an identity.
+const LAUNCHER_APP_IDS: &[&str] = &[
+    "com.valvesoftware.Steam",
+    "com.usebottles.bottles",
+    "net.lutris.Lutris",
+    "com.heroicgameslauncher.hgl",
+];
+
+/// The platform suffixes a game's binary carries (`STRAFTAT.x86_64`), which its label drops.
+const BINARY_SUFFIXES: &[&str] = &[".x86_64", ".x86", ".x64", ".exe", ".bin", ".AppImage"];
+
 impl AppRef {
     /// Whether `self` and `other` are the same app: by portal app id when both have one, else
-    /// by binary when both have one, else by name.
+    /// by binary when both have one, else by name. A launcher's app id or a runtime's binary
+    /// counts as none, so two Proton games (both `wine64-preloader`) are told apart by name.
     pub fn matches(&self, other: &AppRef) -> bool {
-        if let (Some(a), Some(b)) = (&self.app_id, &other.app_id) {
+        if let (Some(a), Some(b)) = (self.identity_app_id(), other.identity_app_id()) {
             return a == b;
         }
-        if let (Some(a), Some(b)) = (&self.binary, &other.binary) {
+        if let (Some(a), Some(b)) = (self.identity_binary(), other.identity_binary()) {
             return a == b;
         }
         self.name == other.name
     }
+
+    /// What the console shows for this app. `name` without a trailing `.exe` (Wine names a
+    /// program without a product name by its file, `VRChat.exe`), unless `name` is the
+    /// audio library's rather than the app's (FMOD's `FMOD Ex App`, PipeWire's ALSA plugin's
+    /// `PipeWire ALSA [vix]`): then the binary without its platform suffix (`STRAFTAT`), when
+    /// there is one that is not a runtime's.
+    pub fn label(&self) -> &str {
+        if is_library_name(&self.name)
+            && let Some(binary) = self.identity_binary()
+        {
+            return BINARY_SUFFIXES
+                .iter()
+                .find_map(|suffix| strip_suffix_ignoring_case(binary, suffix))
+                .unwrap_or(binary);
+        }
+        strip_suffix_ignoring_case(&self.name, ".exe").unwrap_or(&self.name)
+    }
+
+    fn identity_app_id(&self) -> Option<&str> {
+        self.app_id
+            .as_deref()
+            .filter(|id| !LAUNCHER_APP_IDS.contains(id))
+    }
+
+    fn identity_binary(&self) -> Option<&str> {
+        self.binary
+            .as_deref()
+            .filter(|binary| !RUNTIME_BINARIES.contains(binary))
+    }
+}
+
+/// Whether `name` is what an audio library calls every app that uses it.
+fn is_library_name(name: &str) -> bool {
+    name.starts_with("FMOD")
+        || name == "SDL Application"
+        || name == "OpenAL Soft"
+        || name.starts_with("PipeWire ALSA [")
+        || name.starts_with("ALSA plug-in [")
+}
+
+/// `text` without `suffix`, compared ignoring ASCII case; `None` when it does not end so or
+/// nothing would be left.
+fn strip_suffix_ignoring_case<'a>(text: &'a str, suffix: &str) -> Option<&'a str> {
+    let at = text.len().checked_sub(suffix.len()).filter(|&at| at > 0)?;
+    let (head, tail) = (text.get(..at)?, text.get(at..)?);
+    tail.eq_ignore_ascii_case(suffix).then_some(head)
 }
 
 /// How a setup names a device: its PipeWire `node.name`, and what to show while it is absent.
@@ -382,6 +458,56 @@ mod tests {
         assert!(!flatpak.matches(&app(None, Some("firefox-bin"), "Firefox")));
         // With neither, the name.
         assert!(app(None, None, "Firefox").matches(&app(Some("x"), None, "Firefox")));
+    }
+
+    #[test]
+    fn two_wine_games_are_two_apps_and_one_game_is_one_app_across_runs() {
+        // Every Proton game's binary is Wine's loader, so the name Wine gives it decides.
+        let vrchat = app(None, Some("wine64-preloader"), "VRChat.exe");
+        let arc = app(None, Some("wine64-preloader"), "ARC Raiders");
+        assert!(!vrchat.matches(&arc));
+        assert!(!arc.matches(&vrchat));
+        assert!(vrchat.matches(&app(None, Some("wine64-preloader"), "VRChat.exe")));
+        // A 32-bit and a 64-bit loader do not make one program two.
+        let live = app(None, Some("wine-preloader"), "Live");
+        assert!(live.matches(&app(None, Some("wine64-preloader"), "Live")));
+        assert!(!live.matches(&vrchat));
+        // Any runtime that runs another program's code is no identity either.
+        assert!(!app(None, Some("java"), "Minecraft").matches(&app(None, Some("java"), "Ghidra")));
+    }
+
+    #[test]
+    fn games_a_flatpak_launcher_starts_are_told_apart_by_their_own_binary() {
+        let steam = Some("com.valvesoftware.Steam");
+        let straftat = app(steam, Some("STRAFTAT.x86_64"), "FMOD Ex App");
+        let beamng = app(steam, Some("BeamNG.drive.x64"), "FMOD Audio");
+        assert!(!straftat.matches(&beamng));
+        assert!(straftat.matches(&app(steam, Some("STRAFTAT.x86_64"), "FMOD Ex App")));
+        // Two Proton games under the launcher fall through to their names.
+        let vrchat = app(steam, Some("wine64-preloader"), "VRChat.exe");
+        assert!(!vrchat.matches(&app(steam, Some("wine64-preloader"), "ARC Raiders")));
+        // An app's own portal id still decides.
+        let firefox = app(Some("org.mozilla.firefox"), Some("firefox"), "Firefox");
+        assert!(!firefox.matches(&app(Some("org.mozilla.Thunderbird"), Some("firefox"), "x")));
+    }
+
+    #[test]
+    fn an_app_named_for_its_audio_library_shows_its_program() {
+        for (binary, name, label) in [
+            (Some("STRAFTAT.x86_64"), "FMOD Ex App", "STRAFTAT"),
+            (Some("BeamNG.drive.x64"), "FMOD Audio", "BeamNG.drive"),
+            (Some("vix"), "PipeWire ALSA [vix]", "vix"),
+            (Some("game.bin"), "SDL Application", "game"),
+            (Some("Game.AppImage"), "OpenAL Soft", "Game"),
+            (Some("wine64-preloader"), "VRChat.exe", "VRChat"),
+            (Some("wine-preloader"), "Live", "Live"),
+            (Some("firefox"), "Firefox", "Firefox"),
+            // A library's name with no program behind it to show stays as it is.
+            (Some("wine64-preloader"), "FMOD Ex App", "FMOD Ex App"),
+            (None, "FMOD Ex App", "FMOD Ex App"),
+        ] {
+            assert_eq!(app(None, binary, name).label(), label, "{binary:?} {name}");
+        }
     }
 
     #[test]

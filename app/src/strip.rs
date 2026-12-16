@@ -174,7 +174,7 @@ pub fn source_text(channel: &Channel, apps: &[AppPresence]) -> String {
                 |app: &vixmix_model::AppRef| apps.iter().any(|p| p.running && p.app.matches(app));
             let mut sorted: Vec<_> = list.iter().collect();
             sorted.sort_by_key(|app| !running(app));
-            let named: Vec<&str> = sorted.iter().take(2).map(|a| a.name.as_str()).collect();
+            let named: Vec<&str> = sorted.iter().take(2).map(|a| a.label()).collect();
             let more = sorted.len().saturating_sub(2);
             let mut text = format!("Apps: {}", named.join(", "));
             if more > 0 {
@@ -788,5 +788,23 @@ mod tests {
         // Spotify and Feishin play; mpv and VLC do not, and are counted.
         assert_eq!(text(2), "Apps: Spotify, Feishin +2");
         assert_eq!(text(3), "Apps: Firefox, Chromium");
+    }
+
+    #[test]
+    fn the_header_names_a_game_by_its_program_not_its_audio_library() {
+        let mut channel = example::setup().channels[1].clone();
+        channel.source = Source::Apps(vec![
+            vixmix_model::AppRef {
+                app_id: None,
+                binary: Some("STRAFTAT.x86_64".into()),
+                name: "FMOD Ex App".into(),
+            },
+            vixmix_model::AppRef {
+                app_id: None,
+                binary: Some("wine64-preloader".into()),
+                name: "VRChat.exe".into(),
+            },
+        ]);
+        assert_eq!(source_text(&channel, &[]), "Apps: STRAFTAT, VRChat");
     }
 }
