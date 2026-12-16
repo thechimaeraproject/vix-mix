@@ -176,9 +176,13 @@ second Vix Mix (34), autostart after a quick logout and login can leave no mixer
 mixer a session (34), Start at login with a wait for the session's display (35), the plugin
 scan beside the window, with its progress and its failures listed (16) and a frame for the
 meters alone (17); the user checked the first four by hand on Fedora before the merge and
-closed their issues. Still open in round 1: the kit's issue 219, issue 17's figure on Windows
-and its check on Fedora, the measured figures of handoff 09 items 1, 2 and 5, and the by-hand
-check on Fedora that each fix before the fourth batch left in its item.
+closed their issues. A fifth fix (2026-12-15, handoff 09 step 13): two Proton games no
+longer move between channels as one app (Wine's loader and a Flatpak launcher's id are no
+identity), and a game named for its sound library ("FMOD Ex App") is listed by its program.
+Still open in round 1: the kit's issue 219, issue 17's figure on Windows and its check on
+Fedora, step 13's check by hand with two Proton games, the measured figures of handoff 09
+items 1, 2 and 5, and the by-hand check on Fedora that each fix before the fourth batch left
+in its item.
 
 **The control from outside is implemented (2026-11-16):** `vixmix-control` owns how another
 program of the user's reads, changes and follows the console: one request a line

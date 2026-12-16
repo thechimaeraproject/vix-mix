@@ -639,7 +639,7 @@ fn source_panel(ui: &mut Ui, panel: &mut SourcePanel, cx: &mut PopCx<'_>) -> Out
                 .host
                 .apps()
                 .iter()
-                .filter(|p| p.app.name.to_lowercase().contains(&query))
+                .filter(|p| p.app.label().to_lowercase().contains(&query))
                 .collect();
             let mut send = None;
             list(ui, "app list", fresh, |ui| {
@@ -671,8 +671,8 @@ fn source_panel(ui: &mut Ui, panel: &mut SourcePanel, cx: &mut PopCx<'_>) -> Out
                             ui,
                             Id::new(("app", app)),
                             Mark::Tick(on),
-                            app.name.chars().next(),
-                            &app.name,
+                            app.label().chars().next(),
+                            app.label(),
                             !presence.running,
                             owner.as_deref(),
                             cx.keyboard,

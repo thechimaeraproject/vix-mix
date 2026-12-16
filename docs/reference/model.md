@@ -34,7 +34,17 @@ bytes, captured before a save. `PluginRef { id, bundle, name }` stores `vst3:<32
 case) and the bundle's file name, never a path. `AppRef { app_id, binary, name }` stores
 PipeWire's `pipewire.access.portal.app_id`, `application.process.binary` and
 `application.name`, and `AppRef::matches` compares app id when both have one, else binary,
-else name. `DeviceRef { name, description }` is `node.name` and `node.description`;
+else name. A Flatpak launcher's app id (Steam, Bottles, Lutris, Heroic: every game it starts
+carries it) and a runtime's binary (Wine's loaders, which every Wine program and Proton game
+reports, and `dotnet`, `mono`, `java`, `python`, `electron`) count as none, so two Proton
+games are told apart by the name Wine gives them, the exe's product name or else its file
+name. Two Wine programs with one product name are still one app, a game whose name a Proton
+update changes must be ticked again, and two apps that report only `dotnet` as both binary and
+name stay one: PipeWire says nothing more. `AppRef::label` is what the window shows: the
+binary without its platform suffix (`STRAFTAT.x86_64` is `STRAFTAT`) where the name is a
+sound library's rather than the app's (`FMOD Ex App`, `PipeWire ALSA [vix]`) and the binary
+is not a runtime's, else the name without a trailing `.exe`. Only the window's text changes:
+the stored three are PipeWire's as they came, so nothing migrates. `DeviceRef { name, description }` is `node.name` and `node.description`;
 `DeviceInfo` is a present device with its direction, here because both the Linux-only backend
 and the host name it. `Prefs { quantum, plugin_dirs }`: 128, 256 or 512 frames asked through
 `node.latency` (`Prefs::QUANTA`), and extra VST3 directories, at most 16

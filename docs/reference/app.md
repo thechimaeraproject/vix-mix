@@ -734,8 +734,8 @@ appearance that is the frame after the unseen one, whose disabled rows cannot ho
   what it holds as it is typed; `Rename` is sent once, when the panel closes, and not at all
   when the name is unchanged or blank); for an app channel a search field ("Find an app") and
   the checklist from `Host::apps`, "Playing now" then "Seen before", each app with its tick
-  box, its initial, its name (faint when not playing) and "in <channel>" when another channel
-  has it — a tick sends `SetSource { ch, Apps(..) }` with the app added (the model takes it out
+  box, its initial, its name (`AppRef::label`, which the search matches too; faint when not
+  playing) and "in <channel>" when another channel has it — a tick sends `SetSource { ch, Apps(..) }` with the app added (the model takes it out
   of the other channel) or taken out; for a hardware channel the inputs from `Host::devices`
   as radios (`SetSource { ch, Hardware(Some(device)) }`), the one in use first and marked "not
   connected" when it is absent; then Remove channel (`RemoveChannel`, with Undo) and Done. A

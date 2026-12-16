@@ -34,7 +34,7 @@ a kit-managed Rust repository is laid out.
 | Audio API | PipeWire's native API (the `pipewire` crate), not JACK. | App routing, virtual sinks and the `default` metadata need the native API. No `pw_filter` wrapper exists, so v1 uses `pw_stream`s and rings (handoff 03). |
 | Channels | Eight in all; the mic is an ordinary hardware-input channel. | The prototype's "Add channel (n of 8)". |
 | Plugins per strip | No cap; the well scrolls. | Wave Link's ten is a UI limit, not ours. |
-| App identity | Store `{portal app_id, process binary, application.name}`; match app_id, then binary, then name. | Flatpak, Electron and browsers report these inconsistently; storing all three survives any one of them changing. |
+| App identity | Store `{portal app_id, process binary, application.name}`; match app_id, then binary, then name, where a Flatpak launcher's app id and a runtime's binary (Wine's loaders, `dotnet`, `java`, …) count as none. The window shows `AppRef::label`: the binary where the name is a sound library's. | Flatpak, Electron and browsers report these inconsistently; storing all three survives any one of them changing. Every Proton game reports Wine's loader as its binary and every game a Flatpak Steam starts reports Steam's app id, so those identify nothing (2026-12-15, two Proton games moved as one); FMOD names every game that uses it "FMOD Ex App". |
 | Quantum | Follow the graph; ask for 256 frames at 48 kHz through `node.latency`; preferences offer 128 and 512. | PipeWire decides the quantum; we ask, never force. |
 | Devices per mix | One. | v1 scope. |
 | Monitor and Master devices | Monitor always has a device; Master may have "No device" and is still a virtual source. | The prototype. |
